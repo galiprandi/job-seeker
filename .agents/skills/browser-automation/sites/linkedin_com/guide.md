@@ -14,7 +14,7 @@ Automate LinkedIn using a mix of UI interactions and internal Voyager API endpoi
 ## Setup
 
 ```bash
-# Open LinkedIn (headless if already logged in, headed for login)
+# Open LinkedIn (headed is the default; also used for login)
 node .agents/skills/browser-automation/scripts/browser.js open "https://www.linkedin.com" --headed
 
 # If login needed: user logs in manually. No save-state/load-state exists —
@@ -185,6 +185,34 @@ Click `.msg-conversation-listitem` matching h3 text. CRITICAL: verify thread ID 
 
 The composer is `div[contenteditable]` (`div.msg-form__contenteditable`). LinkedIn uses ProseMirror/tiptap.
 
+**MANDATORY recipient verification (added 2026-12-01 after 3 wrong-recipient incidents):**
+Never send without proving the open thread belongs to the intended recipient. The conversation list auto-opens the most recent thread, and the compose box always accepts text regardless of which thread is active — typing into the wrong thread is silent until Send.
+
+Before typing AND again in the same eval as the Send click:
+```js
+// 1. Locate the compose box and walk up ancestors until the container
+//    that holds BOTH the recipient name and prior thread messages.
+// 2. Require: container.innerText includes recipient display name
+//    AND at least one known message snippet from that thread.
+// 3. If check fails → ABORT, do not type, do not click Send.
+```
+
+Thread identity sources (any one suffices, prefer the strongest):
+- Thread URL `location.pathname` contains the thread ID — compare against the ID from bulk inbox fetch
+- `.msg-entity-lockup__entity-title` / `.msg-thread__link-to-profile` first line = participant name
+- Ancestor container of `div.msg-form__contenteditable` contains participant name + prior messages
+
+**New conversation (no existing thread):** get the recipient's compose URL from their profile Message link — it contains `profileUrn` + `recipient=<fsd_profile_id>`. Navigate to it directly:
+```bash
+# On the profile page, find the <a> wrapping the "Message" span:
+#   a[href*="/messaging/compose/?profileUrn="] → href
+node .agents/skills/browser-automation/scripts/browser.js goto "<that href>"
+# The compose opens pre-addressed to that recipient. Verify the recipient
+# chip/name in the compose area matches before typing.
+```
+
+**Post-send verification (added 2026-12-01):** clicking Send can silently fail and leave the text as a draft. After clicking, verify the message appears as a SENT event (timestamp + sender name in `.msg-s-event-listitem`/`.msg-s-message-group`) AND the compose box is empty. If the text is still in the box or no sent event appears → click `button.msg-form__send-button` again and re-verify. A draft state shows "Attach an image for your draft conversation" in the UI.
+
 **Try first (semantic-first):** click the composer (snapshot ref or `find role textbox`), then `exec keyboard inserttext "<text>"` — `inserttext` inserts without key events and may satisfy rich editors. (unverified after agent-browser migration — validate on next use.)
 
 **Documented fallback (eval):** tiptap ignores `innerText`, `textContent`, `execCommand`, `fill`, and `keyboard type`. The proven way to trigger the framework's internal state and enable the Send button is to dispatch a `beforeinput` event with `inputType: 'insertFromPaste'` after setting `innerHTML`:
@@ -196,17 +224,22 @@ The composer is `div[contenteditable]` (`div.msg-form__contenteditable`). Linked
 #    el.dispatchEvent(new InputEvent('input', { bubbles:true, inputType:'insertFromPaste' }))
 #    ('' in paragraphs array = blank line)
 # 3. Wait for Send enabled: button[type=submit].msg-form__send-button not disabled
-# 4. Click Send (via eval): document.querySelector('button[type=submit].msg-form__send-button').click()
-# 5. Verify: document.body.innerText.includes('MESSAGE_SNIPPET')
+# 4. Click Send (via eval): document.querySelector('button.msg-form__send-button').click()
+# 5. Verify SENT (not draft): the snippet must appear inside a sent
+#    .msg-s-event-listitem/.msg-s-message-group with a timestamp, AND
+#    div.msg-form__contenteditable must be empty. body.innerText alone
+#    is NOT enough — draft text also lives in the DOM.
 ```
 
 **Bad patterns (tested 2026-08-10):**
 - `el.innerText = text` + `InputEvent('input')` → Send stays disabled
 - `el.textContent = text` + `InputEvent('input')` → Send stays disabled
-- `document.execCommand('insertText', false, text)` → Send stays disabled
+- `document.execCommand('insertText', false, text)` → Send stays disabled *(2026-12-01: WORKED on live threads — messages sent and verified. Keep as first try, fall back to beforeinput if Send stays disabled)*
 - `browser.js exec fill <ref> <text>` → Send stays disabled
 - `browser.js exec keyboard type <text>` (after click) → Send stays disabled
 - Solution: `el.innerHTML = '<p>...</p>'` + `InputEvent('beforeinput', {inputType: 'insertFromPaste'})` → Send enables
+
+**Send button selector:** click `button.msg-form__send-button` (class selector, not text match — "Send" text also matches "Open send options"). Verify post-send per the section above.
 
 ### Send with attachment (dash endpoint)
 
@@ -475,3 +508,64 @@ See [posting.md](posting.md) for the full posting workflow (composer variants, t
 - `exec keyboard type` does NOT interpret `\n` — they stay as literal characters in the sent text.
 - For multiline: `keyboard type` per chunk + `press Shift+Enter` between paragraphs (plain Enter SENDS the message in LinkedIn's composer).
 - Alternative: `exec keyboard inserttext` with the full text (unverified after agent-browser migration), or paste via eval with innerHTML and `<br>`/`data-start` for many paragraphs.
+
+## Profile editing — summary, experience, languages (validated 2026-11-14)
+
+Profile edit forms are full pages, not modals:
+
+- Summary/About: `/in/<user>/edit/forms/summary/new?profileFormEntryPoint=PROFIL`
+- Experience list (with position IDs): `/in/<user>/details/experience/`
+- Position edit: `/in/<user>/details/experience/edit/forms/<positionId>/`
+- Language edit: `/in/<user>/details/languages/edit/forms/<languageId>/`
+- Skills add: `/in/<user>/skills/edit/forms/new/` (full-page form)
+
+**Summary editor is ProseMirror/tiptap** (`.ProseMirror` contenteditable, NOT a
+textarea). To replace the whole text reliably:
+
+```js
+const ed = document.querySelector('.ProseMirror');
+ed.focus();
+const sel = window.getSelection();
+const r = document.createRange();
+r.selectNodeContents(ed); sel.removeAllRanges(); sel.addRange(r);
+document.execCommand('delete');
+// insertHTML preserves paragraph breaks — build '<p>para1</p><p>para2</p>'
+document.execCommand('insertHTML', false, html);
+```
+
+Verify `ed.innerText.length` before clicking Guardar. Save redirects to a
+`/edit/forms/next-action/premium-*` upsell URL — that IS success, not an error.
+
+**Experience dates are NATIVE `<select>` elements**, not the combobox UI shown
+in snapshots. Clicking the snapshot combobox options does not commit. Set the
+value and dispatch events directly:
+
+```js
+const sels = document.querySelectorAll('select');
+// order: location-type, employment-type, start-month, start-year, end-month, end-year, locale
+const endMonth = sels[4], endYear = sels[5];
+endMonth.value = '9';  // months are 1-12 (Septiembre = 9)
+endYear.value = '2025';
+endMonth.dispatchEvent(new Event('change', {bubbles:true}));
+endMonth.dispatchEvent(new Event('input', {bubbles:true}));
+```
+
+"Actualmente tengo este cargo" is a checkbox input — toggle via `.click()` on
+the input (the snapshot ref click may not register). Unchecking it reveals the
+end-date selects.
+
+**Delete a position:** "Eliminar" button → confirmation is a plain `div`
+(heading "Eliminar puesto", NOT `role=dialog`) with a second "Eliminar" button.
+Snapshot the confirm button ref fresh — refs change after the first click.
+
+**Skills "Añadir aptitud" widget — KNOWN LIMITATION (validated headless AND
+headed, 2026-11-14):** typing a skill name shows suggestions, but no synthetic
+interaction selects one — `click` on option/button refs, `find role option
+click`, ArrowDown+Enter, and dispatched mouse-event sequences all leave the
+raw text in the input and Guardar never enables. The widget appears to require
+a trusted user gesture. Workaround: leave the form open for the user to click,
+or add skills from the LinkedIn mobile app.
+
+**OpenToWork check:** `/jobs/preferences` shows "En busca de empleo" plus the
+visibility selector ("visible solo para técnicos de selección" = recruiters
+only). Verify there rather than guessing from the profile banner.
