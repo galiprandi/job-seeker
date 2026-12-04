@@ -19,7 +19,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/your-username/job-seeker.git"
+    "url": "git+https://github.com/galiprandi/job-seeker.git"
   },
   "keywords": [
     "job-search",
@@ -41,9 +41,9 @@
   "license": "MIT",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/your-username/job-seeker/issues"
+    "url": "https://github.com/galiprandi/job-seeker/issues"
   },
-  "homepage": "https://github.com/your-username/job-seeker#readme",
+  "homepage": "https://github.com/galiprandi/job-seeker#readme",
   "dependencies": {
     "nodemailer": "^6.10.1",
     "pg": "^8.23.0"

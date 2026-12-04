@@ -17,7 +17,7 @@ export default defineConfig({
       { text: 'Reference', link: '/reference/platforms' },
       {
         text: 'GitHub',
-        link: 'https://github.com/<your-username>/job-seeker',
+        link: 'https://github.com/galiprandi/job-seeker',
       },
     ],
 
@@ -70,7 +70,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/<your-username>/job-seeker' },
+      { icon: 'github', link: 'https://github.com/galiprandi/job-seeker' },
     ],
 
     footer: {
