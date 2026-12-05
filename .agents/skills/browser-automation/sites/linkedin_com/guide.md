@@ -317,6 +317,8 @@ node .agents/skills/browser-automation/scripts/browser.js goto "https://www.link
 
 **3rd+ connections:** Can't send invite. Mark as "no invite possible" and move to the next. Don't waste time trying workarounds.
 
+**⚠️ Connect buttons outside the top card (2026-12-04 incident):** profile pages show "Connect" buttons in the "People also viewed" rail and other sections, NOT just for the profile owner. Clicking them sends invites to STRANGERS (two accidental invites sent and withdrawn same day). Rules: (1) only click Connect inside the profile top card (`main section` first card, next to Follow/Message), (2) before clicking, verify the card's h1 name matches the target, (3) if the top card shows only "Follow" + "Message" (creator mode), there is NO connect path — do not hunt for Connect elsewhere on the page, (4) after any Connect click, verify on `/mynetwork/invitation-manager/sent/` that the invite went to the intended person. Creator-mode profiles also can't be DM'd for free (Message → InMail paywall).
+
 ## Notifications
 
 ```
