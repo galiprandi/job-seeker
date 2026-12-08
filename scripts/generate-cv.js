@@ -20,7 +20,7 @@
  * Requirements:
  *   - agent-browser (resolved by the wrapper: node_modules/.bin → global → npx)
  *   - .agents/skills/browser-automation/scripts/browser.js wrapper for browser open/close/exec
- *   - scripts/db.js for DB access (reading cv_markdown, writing cv_path)
+ *   - lib/db.js for DB access (reading cv_markdown, writing cv_path)
  *
  * No npm dependencies — the Markdown parser is inline.
  */
@@ -35,10 +35,11 @@ const {
   evalJS,
   browser,
   ensure,
+  dbQuery,
+  dbWrite,
 } = require('../lib/browser-helpers');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const DB_JS = path.join(REPO_ROOT, 'scripts', 'db.js');
 const BROWSER_JS = fs.existsSync(path.join(REPO_ROOT, 'scripts', 'browser.js'))
   ? path.join(REPO_ROOT, 'scripts', 'browser.js')
   : path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'scripts', 'browser.js');
@@ -97,19 +98,13 @@ Options:
 
 /**
  * Read CV Markdown from the database (users.data.cv_markdown for user id=1).
- * Uses scripts/db.js via execSync.
  * @returns {string|null} Markdown content or null if not found.
  */
 function getMarkdownFromDB() {
   try {
     const userId = process.env.USER_ID || 1;
     const sql = `SELECT json_extract(data,'$.cv_markdown') AS md FROM users WHERE id = ${userId}`;
-    const raw = execSync(`node "${DB_JS}" "${sql}"`, {
-      encoding: 'utf8',
-      timeout: 15000,
-      cwd: REPO_ROOT,
-    });
-    const rows = JSON.parse(raw);
+    const rows = dbQuery(sql);
     if (Array.isArray(rows) && rows.length > 0 && rows[0].md) {
       return rows[0].md;
     }
@@ -528,12 +523,8 @@ function updateCvPathInDB(pdfPath) {
   try {
     const escapedPath = pdfPath.replace(/'/g, "''");
     const sql = `UPDATE users SET data = json_set(data, '$.cv_path', '${escapedPath}') WHERE id = ${process.env.USER_ID || 1}`;
-    execSync(`node "${DB_JS}" "${sql}" --write`, {
-      encoding: 'utf8',
-      timeout: 15000,
-      cwd: REPO_ROOT,
-    });
-    console.error(`[generate-cv] Updated users.data.cv_path in DB`);
+    const result = dbWrite(sql);
+    if (result) console.error(`[generate-cv] Updated users.data.cv_path in DB`);
   } catch (e) {
     console.error(`[generate-cv] Warning: could not update cv_path in DB: ${e.message}`);
   }

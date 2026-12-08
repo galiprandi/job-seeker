@@ -182,7 +182,6 @@ scripts/                     # Automation scripts (browser via .agents/skills/br
   linkedin-inbox.js          # LinkedIn inbox eval snippet
   linkedin-upload.js         # LinkedIn file-upload eval snippet
   migrate-pg-to-sqlite.js    # One-shot Postgres -> SQLite migration
-  lib/dom-helpers.js        # DOM helper functions for eval snippets
   templates/dashboard.html   # Dashboard UI template
 tests/browser/               # Vitest tests for browser wrapper
   01-syntax-config.test.mjs  # Config and syntax validation

@@ -65,6 +65,8 @@ const {
   goto: helperGoto,
   evalJSON,
   waitFor,
+  dbQuery,
+  dbWrite,
 } = require('../lib/browser-helpers');
 
 function snapshot() {
@@ -94,32 +96,6 @@ function press(key) {
 
 function goto(url) {
   helperGoto(url, { session: SESSION });
-}
-
-function dbQuery(sql) {
-  try {
-    return JSON.parse(
-      execSync(`node ${__dirname}/db.js "${sql.replace(/"/g, '\\"')}"`, {
-        encoding: 'utf-8',
-        timeout: 15000,
-        cwd: __dirname,
-      })
-    );
-  } catch (e) {
-    return [];
-  }
-}
-
-function dbWrite(sql) {
-  try {
-    return execSync(`node ${__dirname}/db.js "${sql.replace(/"/g, '\\"')}" --write`, {
-      encoding: 'utf-8',
-      timeout: 15000,
-      cwd: __dirname,
-    });
-  } catch (e) {
-    return e.stdout || e.message;
-  }
 }
 
 function loadAuthState() {
