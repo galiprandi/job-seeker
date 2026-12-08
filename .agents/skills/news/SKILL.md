@@ -236,7 +236,7 @@ Want me to prepare a reply draft?
 ### 8. Close
 
 - [ ] Update `last_review_at` in DB
-- [ ] Update application stages based on responses received. **Use `pipeline.js --move <id> <stage>`** instead of direct UPDATE to keep the audit trail in `data.stage_history`. Canonical stages: `discovered`, `contacted`, `applied`, `in_review`, `screening`, `interview`, `offer`, `hired`, `rejected`, `withdrawn`, `skipped`. See AGENTS.md "Pipeline kanban"
+- [ ] Update application stages based on responses received. **Use `pipeline.js --move <id> <stage>`** instead of direct UPDATE to keep the audit trail in `data.stage_history`. Canonical stages: `discovered`, `contacted`, `applied`, `in_review`, `screening`, `interview`, `offer`, `hired`, `rejected`, `withdrawn`, `skipped`
 - [ ] Report to user: "Sent 5 replies, 2 automatic applications, 3 items ignored, 8 emails deleted"
 
 ## DB access

@@ -13,7 +13,7 @@ trigger: db
 - Schema auto-applies on first run (`schema.sqlite.sql`). No manual DDL needed.
 - Read-only by default. Writes require explicit `--write`. Prevents accidental destructive SQL.
 - JSON output. Easy to parse, token-efficient.
-- `data` TEXT columns holding JSON are auto-parsed in output, so `data->'key'` reads feel like Postgres JSONB.
+- `data` TEXT columns holding JSON are auto-parsed in output — select them directly (`SELECT data FROM ...`) and read keys in the result, or use `json_extract(data,'$.key')` in SQL.
 
 ## Commands
 
@@ -47,6 +47,9 @@ Tables are created by `schema.sqlite.sql` (auto-applied). Discover with `--table
 - `users` — single row (repo owner). `data` TEXT holds `profile`, `job_preferences`, `style_profile`, `platforms`, `linkedin_profile`.
 - `applications` — `user_id, platform, company, role, url, status, applied_at, data`.
 - `messages` — recruiter / contact messages.
+- `company_registrations` — target-company career-site registrations and status.
+- `preferences` — learned user preferences (`category, key, value, confidence, source, status`).
+- `career_portals`, `outreach_contacts`, `outreach_messages`, `outreach_posts` — outreach pipeline tables.
 
 ### `applications` table
 

@@ -109,11 +109,10 @@ Works best for tech professionals who use LinkedIn as their primary job platform
 
 ## Requirements
 
-- Node.js 22+
+- Node.js 26+ (required for built-in `node:sqlite`)
 - npx
 - A LinkedIn account
 - A Gmail account
-- Node.js 26+ (required for built-in `node:sqlite`)
 
 `npm install` handles all dependencies. `agent-browser` needs no install — the wrapper resolves it (node_modules/.bin → global → `npx -y agent-browser`); `npm i -g agent-browser` is optional and only saves the npx lookup.
 

@@ -2,7 +2,7 @@
 
 Single source of truth for what data lives where. The agent reads this to know what resources exist without having to discover them by querying.
 
-All access via `scripts/db.js` (see `db` skill). All tables in `public` schema. Single user per DB (`user_id` from `USER_ID` env var, defaults to 1).
+All access via `scripts/db.js` (see `db` skill). Single user per DB (`user_id` from `USER_ID` env var, defaults to 1).
 
 ## Tables
 
@@ -38,7 +38,7 @@ Single row. Structured columns + `data` JSON for semi-structured profile info.
 
 Access:
 ```bash
-node scripts/db.js "SELECT data->'<key>' AS <key> FROM users WHERE id = <user_id>"
+node scripts/db.js "SELECT json_extract(data,'$.<key>') AS <key> FROM users WHERE id = <user_id>"
 node scripts/db.js "UPDATE users SET data = json_set(data, '$.<key>', json('<json>')) WHERE id = <user_id>" --write
 ```
 
@@ -195,4 +195,4 @@ Written by: `memory` (cross-cutting), `onboarding` (sets `tooling.browser_mode`)
 |---|---|---|
 | `scripts/db.js` | Safe SQLite CLI. Reads local `jobseeker.db` (`$JOBSEEKER_DB` override), JSON output, read-only by default (`--write` for writes) | All flows (see `db` skill) |
 | `.agents/skills/browser-automation/scripts/browser.js` | Browser wrapper. Guarantees `.browser-profile` isolation and repo-scoped daemon namespace. All flows that need to open/navigate/close the browser must use this instead of `agent-browser open` directly. Non-wrapper commands go through `exec` (eval, snapshot, click, fill, press, ...) with `--session <name>` for parallel work | All flows that use the browser (see AGENTS.md "Browser isolation") |
-| `scripts/pipeline.js` | Kanban board CLI. Prints pipeline grouped by stage, supports `--move`, `--funnel`, `--card`, `--stage`, `--company`, `--closed`. No dependencies beyond `pg`. See AGENTS.md "Pipeline kanban" | `daily` (overview), user (manual tracking), agent (status updates via `--move`) |
+| `scripts/pipeline.js` | Kanban board CLI. Prints pipeline grouped by stage, supports `--move`, `--funnel`, `--card`, `--stage`, `--company`, `--closed`. Built on `node:sqlite`. Canonical stages in the `db` skill | `daily` (overview), user (manual tracking), agent (status updates via `--move`) |
