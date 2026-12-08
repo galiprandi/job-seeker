@@ -14,7 +14,7 @@ node .agents/skills/browser-automation/scripts/browser.js tab-list
 node .agents/skills/browser-automation/scripts/browser.js exec <cmd> [args...] [--tab <name>]
 node .agents/skills/browser-automation/scripts/browser.js wait-dom [--timeout <ms>]
 node .agents/skills/browser-automation/scripts/browser.js close | close-all
-node .agents/skills/browser-automation/scripts/browser.js save-state <path> | load-state <path>
+node .agents/skills/browser-automation/scripts/browser.js save-state <path-inside-.browser-profile> | load-state <path-inside-.browser-profile>
 node .agents/skills/browser-automation/scripts/browser.js status
 node .agents/skills/browser-automation/scripts/browser.js doctor
 node .agents/skills/browser-automation/scripts/browser.js guides
@@ -29,16 +29,6 @@ Environment: `BROWSER_DEBUG=1` for verbose logging; `AGENT_BROWSER_*` vars pass 
 
 See `SKILL.md` for the full usage reference.
 
-## `transcribe-audio.js`
-
-Local audio→text transcription (sherpa-onnx Parakeet via the `audio-transcription` npm package). No API keys, no cloud — audio never leaves the machine. Auto-installs the package into `~/.cache/agent-tools` on first use; the model/runtime (~640MB) downloads once into `~/.cache/audio-transcription`, shared by all agents on the machine.
-
-```bash
-node .agents/skills/browser-automation/scripts/transcribe-audio.js <audio-file> [--out f.txt] [--stdout-only] [--threads N]
-```
-
-See `../references/audio-transcription.md` for details and limitations.
-
 ## `teams.js`
 
 Helper for sending messages to Microsoft Teams web via keyboard automation. Useful for long or multiline messages where typing line by line manually is impractical.
@@ -47,10 +37,10 @@ Helper for sending messages to Microsoft Teams web via keyboard automation. Usef
 
 ```bash
 # Short message (inline)
-node scripts/teams.js send <chatId> "short message"
+node scripts/teams.js send <chatId> --chat-name="<exact Teams display name>" "short message"
 
 # Long message via stdin (heredoc)
-node scripts/teams.js send <chatId> << 'EOF'
+node scripts/teams.js send <chatId> --chat-name="<exact Teams display name>" << 'EOF'
 📊 Triage report
 
 46 tickets · 27 overdue
@@ -59,7 +49,7 @@ node scripts/teams.js send <chatId> << 'EOF'
 EOF
 
 # Long message from a file
-cat /tmp/report.md | node scripts/teams.js send <chatId>
+cat /tmp/report.md | node scripts/teams.js send <chatId> --chat-name="<exact Teams display name>"
 ```
 
 ### chatId formats
@@ -85,9 +75,9 @@ HTML tags (`<a href>`) are typed as literal text. Use Markdown.
 
 All browser calls go through `node browser.js ...` (never `agent-browser` directly):
 
-1. `browser.js goto https://teams.microsoft.com/v2/chat/<chatId>` navigates to the chat
+1. Teams search opens the chat by `--chat-name`; direct chat URLs are unreliable in Teams v2 because they can leave the previously active chat open. The script validates `document.title` before typing. `--tab=<name>` keeps the flow inside a named browser tab.
 2. `browser.js exec eval` polls for `div[role=textbox]` (up to ~24s; Teams v2 is slow)
-3. Focus + clear the textbox (`exec eval` focus, `exec press Meta+a`, `exec press Delete`)
+3. Focus the textbox and check for an existing draft. If one exists, the script refuses to overwrite it unless `--replace-draft` is passed explicitly
 4. Each line is typed with real keystrokes via `exec keyboard type <line>`
 5. `exec press Shift+Enter` between lines (Enter alone is a newline, not send)
 6. `exec press Meta+Enter` after the last line sends the message
@@ -113,15 +103,3 @@ Dependency-free test for the site-guide resolution logic in `browser.js` (`findG
 node .agents/skills/browser-automation/scripts/test-find-guide.js
 ```
 
-## `browser-share.js` + `viewer.html`
-
-Temporary remote view/control of the repo browser for the user (credential entry, "show me what you're doing", remote login). Default mode restarts this repo's browser with a single tab on the target URL (full isolation; other agents unaffected; cookies persist). `--attach` shares the running session with a remote tab switcher instead.
-
-```bash
-node .agents/skills/browser-automation/scripts/browser-share.js <url> [--ttl <sec>] [--viewport <WxH>] [--headed] [--lan]
-node .agents/skills/browser-automation/scripts/browser-share.js --attach [--ttl <sec>] [--lan]
-```
-
-Enables the agent-browser stream on a random port, serves `viewer.html` (minimal touch-friendly viewer) through a tiny HTTP+WebSocket bridge, and exposes it via an ephemeral `cloudflared` quick tunnel (PATH or `npx -y` fallback) or directly on the LAN with `--lan`. Prints a tokenized link; auto-tears-down after `--ttl` seconds (default and max 300; `--ttl 0` = infinite, explicit only). Requires Node >= 22; cloudflared optional.
-
-The viewer page is a separate `viewer.html` file — the script substitutes `%%K%%` (access token) and `%%EXPIRES%%` (epoch ms) placeholders when serving it.

@@ -1,6 +1,6 @@
 ---
 name: property-directory
-description: Scrape property rental directories for owner contacts, addresses, and WhatsApp links.
+description: Extract publicly listed rental directory data for user-directed review and contact a selected listing only after explicit confirmation.
 verified: 2026-09-02
 domains:
   - alquileresnuevaatlantis.com.ar
@@ -17,6 +17,10 @@ Directory sites (e.g. `alquileresnuevaatlantis.com.ar`) list property owners wit
 - WhatsApp link (`wa.me/<phone>`)
 - Social media links
 - "Ver Detalle" link to property page
+
+## Scope and privacy boundary
+
+Use this guide only for user-directed review of data that the directory publicly publishes. Do not use it for bulk unsolicited outreach, scraping private data, or bypassing platform controls. Extract and review first; contact only a specific recipient after the user explicitly approves that recipient and message.
 
 ## Core flows
 
@@ -55,30 +59,15 @@ const TARGET_STREETS = ['Lebensohn', 'Lebenshon', 'Hipolito Yrigoyen', 'Hipólit
 
 Each match is approximately one block (~100m) from the reference point.
 
-### Extract phone numbers for WhatsApp messaging
+### Open one selected WhatsApp contact
 
-The `wa.me/<phone>` URL format uses international format without `+` or spaces. Convert to `send?phone=` URL:
+The `wa.me/<phone>` URL format uses international format without `+` or spaces. Convert to `send?phone=` only after the user selects the recipient and approves the message:
 
 ```
-wa.me/541158519822  →  web.whatsapp.com/send?phone=541158519822
+wa.me/54911XXXXXXXX  →  web.whatsapp.com/send?phone=54911XXXXXXXX
 ```
 
-### Bulk contact pattern
-
-1. Scrape all listings from the directory page
-2. Filter by target streets
-3. Cross-reference against existing contacts (avoid duplicates)
-4. For each new contact, open WhatsApp and send a templated message
-5. Log each contact in a tracking file
-
-```bash
-for phone in <PHONE1> <PHONE2> <PHONE3>; do
-  node .agents/skills/browser-automation/scripts/browser.js goto "https://web.whatsapp.com/send?phone=$phone"
-  sleep 5
-  # Fill compose box and send
-  # See whatsapp_com/guide.md for message sending flow
-done
-```
+Do not loop over multiple phone numbers or send templated unsolicited messages. Cross-reference existing contacts to avoid duplicates, present the candidate list to the user, and automate at most one explicitly approved conversation at a time.
 
 ## Gotchas
 

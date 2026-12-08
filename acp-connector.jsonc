@@ -1,0 +1,18 @@
+{
+  "agentCmd": "devin acp",
+  "agentCwd": "/home/galiprandi/repos/job-seeker",
+  "timezone": "America/Argentina/Buenos_Aires",
+  "platforms": {
+    "telegram": {
+      "token": "9145087282:AAHeTPt-Yi_xi6fEH8fAcFC5p2IIiPUuAZ8",
+      "allowedChatIds": [
+        951169665
+      ]
+    }
+  },
+  "showThoughts": false,
+  "showTools": false,
+  "showPlan": false,
+  "streaming": true,
+  "logLevel": "info"
+}

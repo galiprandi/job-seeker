@@ -1,11 +1,12 @@
 {
-  "version": 2,
   "skills": {
     "browser-automation": {
-      "source": "galiprandi/skills",
-      "sourceType": "github",
+      "commit": "467bd5b77f2124d15193d384489eeb98929142d6",
+      "computedHash": "7aaaa8afc7cf3783cf1adcf879b2d0caf3c5fe3405d1ddefe3b5ba8077289ed0",
       "skillPath": "browser-automation/SKILL.md",
-      "computedHash": "dde2dea2b234e0373cf4ce48412d07387dceacf16a877486a5ed43b1bc18ffab"
+      "source": "galiprandi/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

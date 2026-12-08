@@ -30,7 +30,7 @@ First login is manual (headed mode). The platform uses email + password or Googl
 ```bash
 node .agents/skills/browser-automation/scripts/browser.js open "https://app.onstrider.com" --headed
 # user logs in manually
-# No save-state/load-state exists — the session persists automatically in .browser-profile/
+# No save-state/load-state needed — the session persists automatically in .browser-profile/
 ```
 
 Subsequent sessions reuse the persisted `.browser-profile/` session. No captcha observed during login.
@@ -264,7 +264,7 @@ The home page link uses a different URL format with query params. Navigate direc
 - **The spinbutton for AI tools rating is disabled when "doesn't apply" is checked.** Uncheck it to set the value, then decide whether to re-check based on the question's relevance.
 
 ## agent-browser notes (verified 2026-10-24)
-- `save-state`/`load-state` do not exist — the session persists in `.browser-profile/`.
+- `save-state`/`load-state` are only for explicit backup/restore inside `.browser-profile/`; the session already persists there.
 - `exec find` requires a locator type: `find text "..."` / `find role "..."` / `find label "..."`.
 - `exec select` exists: `select <selector> <value>` — verify whether it accepts `@eN` refs.
 - Without an active session: authenticated flows require manual headed login.

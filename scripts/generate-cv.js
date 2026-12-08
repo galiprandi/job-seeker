@@ -273,17 +273,17 @@ function buildHtmlDocument(bodyHtml) {
   /* --- Page setup --- */
   @page {
     size: A4;
-    margin: 1.5cm;
+    margin: 1.2cm;
   }
 
   html {
-    font-size: 11pt;
+    font-size: 10.5pt;
   }
 
   body {
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 11pt;
-    line-height: 1.4;
+    font-size: 10.5pt;
+    line-height: 1.35;
     color: #222;
     max-width: 100%;
     padding: 0;
@@ -291,7 +291,7 @@ function buildHtmlDocument(bodyHtml) {
 
   /* --- Header: name (h1) + title (first h2) --- */
   h1 {
-    font-size: 20pt;
+    font-size: 18pt;
     font-weight: bold;
     color: #1a1a1a;
     margin-bottom: 2pt;
@@ -304,30 +304,30 @@ function buildHtmlDocument(bodyHtml) {
     font-size: 12pt;
     font-weight: normal;
     color: #555;
-    margin-bottom: 12pt;
+    margin-bottom: 8pt;
     border: none;
     padding: 0;
   }
 
   /* --- Section headers (h2 after the title) --- */
   h2 {
-    font-size: 12pt;
+    font-size: 11.5pt;
     font-weight: bold;
     color: #1a1a1a;
     text-transform: uppercase;
     letter-spacing: 0.5pt;
-    margin-top: 14pt;
-    margin-bottom: 6pt;
+    margin-top: 10pt;
+    margin-bottom: 4pt;
     padding-bottom: 2pt;
     border-bottom: 1pt solid #999;
   }
 
   /* --- Sub-section headers (h3) --- */
   h3 {
-    font-size: 11pt;
+    font-size: 10.5pt;
     font-weight: bold;
     color: #333;
-    margin-top: 8pt;
+    margin-top: 6pt;
     margin-bottom: 2pt;
   }
 
@@ -341,11 +341,11 @@ function buildHtmlDocument(bodyHtml) {
     list-style: disc;
     margin-left: 0;
     padding-left: 18pt;
-    margin-bottom: 6pt;
+    margin-bottom: 4pt;
   }
 
   li {
-    margin-bottom: 2pt;
+    margin-bottom: 1pt;
     text-indent: 0;
     hanging-indent: 18pt;
   }
@@ -495,6 +495,24 @@ function generatePdfFromHtml(htmlPath, outputPath, session) {
     }
   }
 
+  // agent-browser pdf always emits Letter (ignores @page size). Post-process
+  // to A4 via ghostscript so the CV lands on a standard A4 sheet.
+  if (fs.existsSync(outputPath) && process.env.CV_SKIP_A4 !== '1') {
+    try {
+      const tmpPath = outputPath + '.letter.pdf';
+      fs.renameSync(outputPath, tmpPath);
+      execSync(
+        `gs -dBATCH -dNOPAUSE -sDEVICE=pdfwrite -sPAPERSIZE=a4 -dPDFFitPage ` +
+        `-dCompatibilityLevel=1.4 -sOutputFile="${outputPath}" "${tmpPath}"`,
+        { encoding: 'utf8', timeout: 30000 }
+      );
+      fs.unlinkSync(tmpPath);
+      console.error('[generate-cv] Converted PDF to A4');
+    } catch (e) {
+      console.error(`[generate-cv] Warning: A4 conversion failed: ${e.message}`);
+    }
+  }
+
   return fs.existsSync(outputPath);
 }
 
@@ -509,7 +527,7 @@ function generatePdfFromHtml(htmlPath, outputPath, session) {
 function updateCvPathInDB(pdfPath) {
   try {
     const escapedPath = pdfPath.replace(/'/g, "''");
-    const sql = `UPDATE users SET data = jsonb_set(data, '{cv_path}', '"${escapedPath}"') WHERE id = ${process.env.USER_ID || 1}`;
+    const sql = `UPDATE users SET data = jsonb_set(data, '{cv_path}', to_jsonb('${escapedPath}'::text)) WHERE id = ${process.env.USER_ID || 1}`;
     execSync(`node "${DB_JS}" "${sql}" --write`, {
       encoding: 'utf8',
       timeout: 15000,

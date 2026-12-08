@@ -16,6 +16,7 @@
  *   node .agents/skills/browser-automation/scripts/browser.js open <url> [--headed|--headless]
  *   node .agents/skills/browser-automation/scripts/browser.js goto <url> [--tab <name>]
  *   node .agents/skills/browser-automation/scripts/browser.js tab-new <url> --name <name>
+ *   node .agents/skills/browser-automation/scripts/browser.js tab-close <name|id>
  *   node .agents/skills/browser-automation/scripts/browser.js exec <cmd> [args...] [--tab <name>]
  *   node .agents/skills/browser-automation/scripts/browser.js wait-dom [--timeout <ms>]
  *   node .agents/skills/browser-automation/scripts/browser.js close | close-all
@@ -62,23 +63,69 @@ function abBin() {
   return _abBin;
 }
 
-// Tracker/ad origins blocked on every `open` (migrated from playwright cli.config.json).
-const BLOCKED_ORIGINS = [
-  'doubleclick.net', 'google-analytics.com', 'googletagmanager.com',
-  'facebook.com', 'connect.facebook.net', 'ads.linkedin.com',
-  'px.ads.linkedin.com', 'snap.licdn.com', 'googleads.g.doubleclick.net',
-  'amazon-adsystem.com', 'criteo.com', 'taboola.com', 'outbrain.com',
-  'scorecardresearch.com', 'quantserve.com', 'hotjar.com',
-  'mixpanel.com', 'segment.io', 'amplitude.com',
-];
-
 function debug(msg) { if (DEBUG) console.error(`[browser:debug] ${msg}`); }
 function fail(msg, code = 1) { console.error(`[browser] ${msg}`); process.exit(code); }
+
+function resolveDownloadPath(input) {
+  if (!input) fail('download requires a destination path');
+  const raw = path.isAbsolute(input)
+    ? input
+    : path.dirname(input) === '.'
+      ? path.join(REPO_ROOT, 'downloads', input)
+      : path.resolve(REPO_ROOT, input);
+  const dest = path.resolve(raw);
+  const root = path.resolve(REPO_ROOT) + path.sep;
+  if (!dest.startsWith(root)) fail(`download destination must stay inside the repo: ${dest}`);
+  if (fs.existsSync(dest)) fail(`download destination already exists: ${dest}`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  return dest;
+}
+
+function resolveProfileFilePath(input, label) {
+  if (!input) fail(`${label} path is required`);
+  const dest = path.resolve(REPO_ROOT, input);
+  const profileRoot = path.resolve(PROFILE_DIR);
+  if (!dest.startsWith(profileRoot + path.sep)) {
+    fail(`${label} contain credentials and must stay inside .browser-profile/: ${dest}`);
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  return dest;
+}
+
+function resolveStatePath(input) {
+  return resolveProfileFilePath(input, 'state files');
+}
+
+/**
+ * Guardrails for commands that can export credential material. These are
+ * intentionally applied to both `exec <cmd>` and direct passthrough forms.
+ * They are not a substitute for the page-context credential boundary: eval
+ * must still never print or return credential values.
+ */
+function enforceCredentialBoundary(args) {
+  if (args[0] === 'cookies' && (!args[1] || args[1] === 'get')) {
+    fail('cookie reads are blocked: cookies stay inside the browser credential boundary');
+  }
+  if (args[0] === 'storage') {
+    const operation = args[2];
+    if (operation !== 'set' && operation !== 'clear') {
+      fail('storage reads are blocked: use in-page eval without returning credential values');
+    }
+  }
+  if (args[0] === 'network' && args[1] === 'har' && args[2] === 'stop') {
+    if (!args[3]) fail('network har stop requires a path inside .browser-profile/');
+    args[3] = resolveProfileFilePath(args[3], 'HAR files');
+  }
+  if (args[0] === 'state' && (args[1] === 'save' || args[1] === 'load')) {
+    if (!args[2]) fail(`state ${args[1]} requires a path inside .browser-profile/`);
+    args[2] = resolveProfileFilePath(args[2], 'state files');
+  }
+}
 
 function env() {
   const e = Object.assign({}, process.env);
   e.AGENT_BROWSER_CONFIG = e.AGENT_BROWSER_CONFIG || CONFIG_PATH;
-  e.AGENT_BROWSER_ARGS = e.AGENT_BROWSER_ARGS || '--no-sandbox,--disable-blink-features=AutomationControlled';
+  e.AGENT_BROWSER_ARGS = e.AGENT_BROWSER_ARGS || '--no-sandbox,--disable-blink-features=AutomationControlled,--renderer-process-limit=8';
   e.AGENT_BROWSER_PROFILE = e.AGENT_BROWSER_PROFILE || PROFILE_DIR;
   // Repo-scoped daemon isolation: without a namespace every repo shares
   // ~/.agent-browser/default.sock — the same collision class as the old
@@ -307,15 +354,6 @@ function checkForUpdate() {
   } catch {}
 }
 
-// --- blocklist injection ---
-
-function injectBlocklist() {
-  const cmds = BLOCKED_ORIGINS.map((o) => ['network', 'route', `*://*.${o}/*`, '--abort']);
-  cmds.push(['network', 'route', '*://doubleclick.net/*', '--abort']);
-  debug(`injecting ${cmds.length} blocked routes`);
-  return ab(['batch', '--json'], { input: JSON.stringify(cmds) });
-}
-
 // --- CLI ---
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -339,11 +377,13 @@ switch (cmd) {
   goto <url> [--tab <name>]        navigate (auto-prints site guide if known)
   tab-new <url> --name <name>      new labeled tab
   tab-list                         list tabs
+  tab-close <name|id>                close one tab (frees its renderer + threads)
   exec <cmd> [args...] [--tab <n>] passthrough to agent-browser (eval, press, click, fill, type,
                                    snapshot, find, keyboard, wait, screenshot, read, batch, ...)
+  download <selector> <path> [--timeout ms] [--tab <n>]   click a real download control and verify the saved file
   wait-dom [--timeout <ms>]        wait for page load
   close | close-all                close session / all sessions
-  save-state <path> | load-state <path>   auth state backup/restore
+  save-state <path> | load-state <path>   auth state backup/restore (path must stay inside .browser-profile/)
   status                           session list
   doctor                           agent-browser diagnostics
   guides                           list available site guides
@@ -356,7 +396,6 @@ switch (cmd) {
     if (rest.includes('--headed')) args.push('--headed');
     if (rest.includes('--headless')) args.push('--headed', 'false');
     if (!ab(args)) fail('open failed');
-    injectBlocklist();
     if (url) {
       if (!ab(['navigate', url])) fail('navigate failed');
       printGuide(url);
@@ -384,6 +423,13 @@ switch (cmd) {
     break;
   }
 
+  case 'tab-close': {
+    const ref = rest[0];
+    if (!ref) fail('tab-close requires a tab name or id');
+    if (!ab(['tab', 'close', ref])) process.exit(1);
+    break;
+  }
+
   case 'tab-list':
     ab(['tab']);
     break;
@@ -394,8 +440,29 @@ switch (cmd) {
     if (!sub.length) fail('exec requires a command: node browser.js exec <cmd> [args...]');
     if (tab) ab(['tab', tab]);
     if (sub[0] === 'run-code') fail('run-code is not supported on agent-browser — use eval/batch');
+    enforceCredentialBoundary(sub);
     const real = sub[0] === 'goto' ? 'navigate' : sub[0];
     if (!ab([real, ...sub.slice(1)])) process.exit(1);
+    break;
+  }
+
+  case 'download': {
+    const timeout = optValue('--timeout') || '60000';
+    if (!/^\d+$/.test(timeout)) fail('download --timeout must be milliseconds');
+    const tab = optValue('--tab');
+    const positional = stripOpts(['--timeout', '--tab']);
+    const [selector, requestedDest] = positional;
+    if (!selector || !requestedDest) fail('download requires: <selector> <path> [--timeout <ms>] [--tab <name>]');
+    if (tab) ab(['tab', tab]);
+    const dest = resolveDownloadPath(requestedDest);
+    const commands = JSON.stringify([
+      ['click', selector],
+      ['wait', '--download', dest, '--timeout', timeout],
+    ]);
+    if (!ab(['batch', '--bail'], { input: commands })) process.exit(1);
+    const stat = fs.existsSync(dest) ? fs.statSync(dest) : null;
+    if (!stat || stat.size === 0) fail(`download did not produce a non-empty file: ${dest}`);
+    console.log(`[browser] downloaded ${dest} (${stat.size} bytes)`);
     break;
   }
 
@@ -413,15 +480,17 @@ switch (cmd) {
     ab(['close', '--all']);
     break;
 
-  case 'save-state':
-    if (!rest[0]) fail('save-state requires a path');
-    if (!ab(['state', 'save', rest[0]])) process.exit(1);
+  case 'save-state': {
+    const statePath = resolveStatePath(rest[0]);
+    if (!ab(['state', 'save', statePath])) process.exit(1);
     break;
+  }
 
-  case 'load-state':
-    if (!rest[0]) fail('load-state requires a path');
-    if (!ab(['state', 'load', rest[0]])) process.exit(1);
+  case 'load-state': {
+    const statePath = resolveStatePath(rest[0]);
+    if (!ab(['state', 'load', statePath])) process.exit(1);
     break;
+  }
 
   case 'status':
     ab(['session', 'list']);
@@ -453,6 +522,9 @@ Write a site guide at: ${path.join(SITES_DIR, '<domain>', 'guide.md')}
 Rules: markdown only, no executable scripts in sites/. See sites/CONTRIBUTING.md.`);
     break;
 
-  default:
-    if (!ab([cmd, ...rest])) process.exit(1);
+  default: {
+    const forwarded = [cmd, ...rest];
+    enforceCredentialBoundary(forwarded);
+    if (!ab(forwarded)) process.exit(1);
+  }
 }

@@ -21,9 +21,9 @@ const SITES_DIR = path.join(__dirname, '..', 'sites');
 // Exact copy of PATH_GUIDES + parseFrontmatterDomains + buildDomainIndex +
 // findGuide from browser.js — keep in sync.
 const PATH_GUIDES = {
-  'www.google.com/maps': 'google_com/maps-guide.md',
-  'google.com/maps': 'google_com/maps-guide.md',
-  'maps.google.com': 'google_com/maps-guide.md',
+  'www.google.com/maps': 'google_maps_com/guide.md',
+  'google.com/maps': 'google_maps_com/guide.md',
+  'maps.google.com': 'google_maps_com/guide.md',
   'calendar.google.com': 'calendar_google_com/calendar-deeplink.md',
 };
 
@@ -145,8 +145,8 @@ const tests = [
   ['https://foo.linkedin.com/', 'linkedin_com/guide.md'],
   ['https://foo.bar.linkedin.com/', 'linkedin_com/guide.md'], // suffix match
   // Path-based overrides
-  ['https://www.google.com/maps', 'google_com/maps-guide.md'],
-  ['https://maps.google.com/', 'google_com/maps-guide.md'],
+  ['https://www.google.com/maps', 'google_maps_com/guide.md'],
+  ['https://maps.google.com/', 'google_maps_com/guide.md'],
   ['https://xx.linkedin.com/', 'linkedin_com/guide.md'],
   // Subdomain of a declared domain → resolves via suffix match
   // (groq_com declares groq.com on a non-guide.md file)

@@ -185,16 +185,16 @@ node .agents/skills/browser-automation/scripts/browser.js exec batch "press g" "
 ## Setup
 
 ```bash
-# Open Gmail (headless if already logged in, headed for login)
+# Open Gmail (headed is the default; also used for login)
 node .agents/skills/browser-automation/scripts/browser.js open "https://mail.google.com" --headed
 
-# If login needed: user logs in manually, then save state
-node .agents/skills/browser-automation/scripts/browser.js save-state
+# If login needed: user logs in manually, then save state inside the credential perimeter
+node .agents/skills/browser-automation/scripts/browser.js save-state .browser-profile/auth-state.json
 node .agents/skills/browser-automation/scripts/browser.js close
 
-# Next sessions: load state and go headless
+# Next sessions: open + load state, cookies already persisted
 node .agents/skills/browser-automation/scripts/browser.js open "https://mail.google.com"
-node .agents/skills/browser-automation/scripts/browser.js load-state
+node .agents/skills/browser-automation/scripts/browser.js load-state .browser-profile/auth-state.json
 ```
 
 ## Reading inbox
@@ -825,6 +825,24 @@ Gmail supports multiple accounts in the same browser. The URL pattern includes t
 - `mail.google.com/mail/u/0/` — first account
 - `mail.google.com/mail/u/1/` — second account
 
+## Downloading attachments (validated 2026-12-02)
+
+Canonical path: use Gmail's real **Download all attachments** control and the wrapper's managed download command. This produces one ZIP in `<repo>/downloads/`. Do not use `fetch()`, attachment URLs, base64, or ad-hoc synthetic links.
+
+Even when only one attachment is needed, use the all-attachments ZIP and extract/select locally. Individual attachment controls may open a preview instead of downloading.
+
+1. Open the message.
+2. Take a fresh interactive snapshot and locate **"Descargar todos los archivos adjuntos"** / **"Download all attachments"**.
+3. Download with the wrapper:
+
+```bash
+node .agents/skills/browser-automation/scripts/browser.js download "@eN" "attachments.zip"
+```
+
+4. Use the ZIP only after the command exits successfully. The wrapper verifies that the file exists and is non-empty. Extract or inspect it locally with normal shell tools.
+
+If the control is absent or the command fails, stop and report the exact error. Do not fall back to `fetch()` or synthetic links.
+
 ## Anti-patterns
 
 - **Don't** navigate the UI just to check unread count — use the Atom feed
@@ -834,3 +852,43 @@ Gmail supports multiple accounts in the same browser. The URL pattern includes t
 - **Don't** use `keyboard type` for long multiline body text — use `fill @eN` or eval with native setter
 - **Don't** navigate to `#inbox` expecting all emails — Gmail splits into categories, use `#all`
 - **Don't** archive emails without explicit user confirmation — always ask first
+- **Don't** download attachments with `fetch()`, attachment URLs, base64, or synthetic links — use only the managed download flow above
+
+## Compose via URL params + attachment upload (validated 2026-11-14)
+
+**Opening a prefilled compose:** navigating to
+`https://mail.google.com/mail/?view=cm&fs=1&to=<email>&su=<urlencoded subject>`
+opens a full-screen compose dialog with To and Subject already filled — no need
+to click "Redactar" or fill recipients manually.
+
+**Body fill — `insertText` is the reliable path.** `fill`/`type` on snapshot
+refs for the body (`div[aria-label*="Cuerpo"]` / `"Message body"`) intermittently
+returns `Unknown ref` depending on backend/tab state. The dependable fallback:
+
+```js
+// exec eval — focus + insertText on the REAL body (aria-label filter avoids
+// the Gemini "Describe tu mensaje" decoy — see Gemini editor trap above)
+const ed = document.querySelector('div[aria-label*="Cuerpo"], div[contenteditable=true][aria-label*="Message body"]');
+ed.focus();
+document.execCommand('insertText', false, 'your text here');
+// verify: ed.innerText.length > 0 BEFORE clicking Enviar
+```
+
+**Attachment upload:** `agent-browser exec upload "input[type=file]" <path>`
+works directly against the hidden file input — no file-chooser dance needed.
+**Use an ABSOLUTE path**: a relative path uploads a 0-byte file and Gmail
+rejects it with "Este archivo contiene 0 bytes; por tanto, no se adjuntará."
+After upload, verify `document.body.innerText` contains the filename before
+sending.
+
+**Send:** the compose Send control is a `div[role=button]` with text "Enviar".
+A dispatched MouseEvent sequence works:
+
+```js
+['pointerdown','mousedown','pointerup','mouseup','click'].forEach(t =>
+  btn.dispatchEvent(new MouseEvent(t, {bubbles:true, cancelable:true, view:window})));
+```
+
+Then confirm via `document.body.innerText.includes('Mensaje enviado')`.
+**Always verify the body text landed before sending** — a failed fill is
+silent and the email goes out empty (observed in production).

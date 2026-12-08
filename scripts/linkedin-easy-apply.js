@@ -245,17 +245,75 @@ function findEasyApplyJobsFromDOM() {
   })()`, { session: SESSION }) || [];
 }
 
+/**
+ * New-UI fallback (validated 2026-12-08): LinkedIn jobs search now renders
+ * obfuscated markup — no .job-card-container, no data-job-id, no /jobs/view/
+ * anchors. Cards are DIV children of a list container, separated by HR
+ * elements. We tag each card with data-je-card so it can be clicked later,
+ * then resolve the job ID from ?currentJobId= after selection.
+ * Returns [{role, company, location, easyApply, cardIndex}] or [] on old UI.
+ */
+function findEasyApplyJobsFromDOMv2() {
+  const raw = evalJSON(`(function(){
+    const main = document.querySelector('main');
+    if (!main) return '[]';
+    const badgeRe = /Posted \\d|early applicant|Easy Apply|Actively reviewing|Viewed/g;
+    const cnt = (e) => (e.innerText.match(badgeRe) || []).length;
+    const isCardEl = (el) => el.tagName === 'DIV' &&
+      (el.innerText || '').length > 40 && (el.innerText || '').length < 1200;
+    // List container: the div with the MOST card-like DIV children among
+    // candidates that have >=4 badge mentions. (Fewest-descendants picks
+    // inner badge clusters — wrong direction.)
+    let container = null, bestCards = 0;
+    main.querySelectorAll('div').forEach(d => {
+      if (cnt(d) < 4) return;
+      const n = [...d.children].filter(isCardEl).length;
+      if (n > bestCards) { bestCards = n; container = d; }
+    });
+    if (!container) return '[]';
+    const cards = [...container.children].filter(isCardEl);
+    if (cards.length < 2) return '[]';
+    const BAD = /^(Viewed|Be an early applicant|Easy Apply|Actively reviewing|Posted|\\d|·|Remote|Hybrid|On-site|EUR|USD|\\$|Save|Dismiss)/i;
+    const jobs = cards.map((c, i) => {
+      c.setAttribute('data-je-card', String(i));
+      const lines = c.innerText.split('\\n').map(s => s.trim()).filter(Boolean);
+      const uniq = [];
+      for (const l of lines) if (uniq[uniq.length - 1] !== l) uniq.push(l);
+      const role = uniq[0] || '';
+      let company = '', location = '';
+      for (let j = 1; j < uniq.length; j++) {
+        const l = uniq[j];
+        if (l === role || BAD.test(l) || /\\d+\\s*(day|hour|minute|week)/i.test(l)) continue;
+        if (!company) { company = l; continue; }
+        if (!location) { location = l; break; }
+      }
+      return {
+        role, company, location,
+        easyApply: /Easy Apply|Solicitud sencilla/i.test(c.innerText),
+        cardIndex: i,
+      };
+    }).filter(j => j.role);
+    return JSON.stringify(jobs);
+  })()`, { session: SESSION });
+  // evalJSON already JSON.parses string results; guard for raw strings too
+  if (Array.isArray(raw)) return raw;
+  try { return JSON.parse(raw || '[]'); } catch { return []; }
+}
+
 function applyToJob(jobRef, userData) {
   // Click Easy Apply button - try eval first (more reliable), then ref-based click
   const evalResult = evalJSON(`(function(){
     // Try multiple selectors for the Easy Apply button
     const btn = document.querySelector('a[href*="openSDUIApplyFlow"]') ||
                 document.querySelector('.jobs-apply-button') ||
-                document.querySelector('.job-card-container__easy-apply');
+                document.querySelector('.job-card-container__easy-apply') ||
+                [...document.querySelectorAll('main button')].find(b =>
+                  /easy apply|solicitud sencilla/i.test((b.innerText || '') + ' ' + (b.getAttribute('aria-label') || '')));
     if (btn) { btn.click(); return JSON.stringify({clicked: true}); }
     return JSON.stringify({clicked: false});
   })()`, { session: SESSION });
   if (!evalResult || !evalResult.clicked) {
+    if (!jobRef) return { status: 'no_button', error: 'no easy apply button found' };
     // Fallback: ref-based click
     click(jobRef);
   }
@@ -1110,7 +1168,10 @@ function main() {
   }
   const encodedKeywords = encodeURIComponent(keywords);
   const encodedLocation = encodeURIComponent(location);
-  const searchUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodedKeywords}&location=${encodedLocation}&f_AL=true&f_WT=2${expFilter}&sortBy=DD`;
+  // New UI (2025+): /jobs/search/ redirects to /jobs/search-results/ and drops
+  // location/f_WT params — they are ignored anyway. f_AL (Easy Apply) and
+  // sortBy=DD still work. Location is filtered client-side per card.
+  const searchUrl = `https://www.linkedin.com/jobs/search-results/?keywords=${encodedKeywords}&f_AL=true${expFilter}&sortBy=DD`;
 
   // Load auth state to maintain LinkedIn session
   // Skipped: state-load hangs in current agent-browser version.
@@ -1176,10 +1237,15 @@ function main() {
   goto(searchUrl);
 
   // Wait for job cards to load (in-page polling, not shell sleep)
-  waitFor('document.querySelectorAll("main .job-card-container, [data-job-id], .jobs-search-results__list-item, li[data-occludable-job-id]").length > 0', { timeout: 10000, session: SESSION });
+  waitFor('document.querySelectorAll("main .job-card-container, [data-job-id], .jobs-search-results__list-item, li[data-occludable-job-id]").length > 0 || ((document.querySelector("main")?.innerText || "").includes("results") && (document.querySelector("main")?.innerText || "").includes("Easy Apply"))', { timeout: 15000, session: SESSION });
 
   // Try DOM extraction first (more reliable, gets all cards)
   let jobs = findEasyApplyJobsFromDOM();
+
+  // New-UI fallback: obfuscated markup, no stable selectors (LinkedIn 2025+ redesign)
+  if (jobs.length === 0) {
+    jobs = findEasyApplyJobsFromDOMv2();
+  }
 
   // Fallback to snapshot parsing if DOM extraction failed
   if (jobs.length === 0) {
@@ -1194,12 +1260,19 @@ function main() {
   }
 
   // Title filter: only tech roles, drop blocklisted / off-target titles
+  // Location filter (new UI): cards carry per-job location text; skip
+  // on-site/hybrid roles that don't mention remote-friendly geo.
+  const REMOTE_LOC_RE = /remote|remot|work from anywhere|anywhere|LATAM|latam|Argentina|Worldwide|USA.*Remote|Americas.*Remote/i;
   const skipped = [];
   const matching = [];
   for (const j of jobs) {
     const check = checkJobTitle(j, userData);
-    if (check.pass) matching.push(j);
-    else skipped.push({ ...j, status: 'skipped', reason: check.reason });
+    if (!check.pass) { skipped.push({ ...j, status: 'skipped', reason: check.reason }); continue; }
+    if (j.location && !REMOTE_LOC_RE.test(j.location)) {
+      skipped.push({ ...j, status: 'skipped', reason: `location:${j.location}` });
+      continue;
+    }
+    matching.push(j);
   }
   if (!jsonOutput && skipped.length) {
     console.log(`\nFiltered out ${skipped.length} off-target jobs:`);
@@ -1230,6 +1303,17 @@ function main() {
     if (job.url) {
       goto(job.url);
       sleep(3000);
+    } else if (job.cardIndex != null) {
+      // New UI: click the tagged card, read ?currentJobId=, then open the
+      // canonical /jobs/view/<id>/ page so the detail-pane checks work.
+      evalJSON(`(function(){ const c = document.querySelector('[data-je-card="${job.cardIndex}"]'); if (c) { c.scrollIntoView({block:'center'}); c.click(); } return !!c; })()`, { session: SESSION });
+      sleep(3000);
+      const jid = evalJSON(`(new URLSearchParams(location.search).get('currentJobId') || '')`, { session: SESSION });
+      if (jid) {
+        job.url = `https://www.linkedin.com/jobs/view/${jid}/`;
+        goto(job.url);
+        sleep(3000);
+      }
     } else {
       // Fallback: try clicking the job title
       const currentSnap = snapshot();
@@ -1239,6 +1323,22 @@ function main() {
         click(titleRef);
         sleep(3000);
       }
+    }
+
+    // Verify the open job matches the intended title before applying.
+    // Critical for cardIndex navigation: a stale/missed card click would
+    // otherwise apply to whatever job happens to be selected.
+    const pageTitle = evalJSON(`(function(){
+      const h = document.querySelector('main h1') || document.querySelector('main [class*="job-title"], main [class*="title"]');
+      return JSON.stringify((h?.innerText || h?.textContent || '').trim().substring(0, 120));
+    })()`, { session: SESSION });
+    const norm = (s) => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const wantTitle = norm(job.role.split('\n')[0]).replace(/ with verification$/i, '');
+    const gotTitle = norm(typeof pageTitle === 'string' ? pageTitle : '');
+    if (wantTitle && gotTitle && !gotTitle.includes(wantTitle.slice(0, 40)) && !wantTitle.includes(gotTitle.slice(0, 40))) {
+      console.log(`TITLE MISMATCH (page: "${gotTitle.slice(0, 60)}") - SKIPPING`);
+      results.push({ ...job, status: 'title_mismatch', pageTitle: gotTitle });
+      continue;
     }
 
     // Check if already applied (Spanish: "Solicitud enviada", English: "Application sent")
@@ -1264,10 +1364,16 @@ function main() {
       easyApplyRef = extractRef(jobSnap, p);
       if (easyApplyRef) break;
     }
+    // New UI exposes no stable snapshot ref for the apply button —
+    // applyToJob's eval path finds it by text. Only skip when neither
+    // a ref nor a text-match button exists.
     if (!easyApplyRef) {
-      console.log('NO EASY APPLY BUTTON');
-      results.push({ ...job, status: 'no_button' });
-      continue;
+      const probe = evalJSON(`(function(){ const b=[...document.querySelectorAll('main button, main a')].find(x=>/easy apply|solicitud sencilla/i.test(((x.innerText||'')+' '+(x.getAttribute('aria-label')||'')).trim())); return JSON.stringify({found:!!b}); })()`, { session: SESSION });
+      if (!probe || !probe.found) {
+        console.log('NO EASY APPLY BUTTON');
+        results.push({ ...job, status: 'no_button' });
+        continue;
+      }
     }
 
     const result = applyToJob(easyApplyRef, userData);

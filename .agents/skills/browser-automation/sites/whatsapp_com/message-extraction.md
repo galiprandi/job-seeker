@@ -9,6 +9,8 @@ description: Fast bulk extraction of messages from an open WhatsApp Web conversa
 
 You need to read or summarize the messages of an open conversation (individual or group) without scrolling one screen at a time. This replaces the slow pattern of taking an accessibility snapshot per scroll batch.
 
+Use this only in the account owner's authenticated session and for a user-directed conversation or search. Return the minimum fields and time range needed. Do not use it to monitor third parties, build contact databases, or export private conversations beyond the user's explicit task.
+
 ## Prerequisite
 
 - A WhatsApp Web session is already authenticated and a conversation is open in `#main`.

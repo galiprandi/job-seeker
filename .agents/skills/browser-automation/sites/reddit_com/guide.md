@@ -395,7 +395,7 @@ node .agents/skills/browser-automation/scripts/browser.js exec eval "(function()
 ## agent-browser notes (verified 2026-10-24)
 - Eval `() => expr` returns `{}` — wrap in an IIFE `(() => expr)()`.
 - Polls: add a null-check `document.body && ...` after open (initial JS challenge).
-- `save-state`/`load-state` do not exist — the session persists in `.browser-profile/`.
+- `save-state`/`load-state` are only for explicit backup/restore inside `.browser-profile/`; the session already persists there.
 - Per-comment "Responder" lives inside the shadow DOM of `shreddit-comment` — normal qSA cannot reach it; pierce via `c.shadowRoot` or click via snapshot refs.
 - Headless can get stuck on `?js_challenge=1` — use `--headed` if it appears.
 - Missing session: posting/commenting flows require manual login.

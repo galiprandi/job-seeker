@@ -161,7 +161,7 @@ node .agents/skills/browser-automation/scripts/browser.js exec find role button 
 - **Do NOT use two separate `press` calls for Cmd+K.** Use `press "Meta+k"` in a single call. `press Meta` then `press k` does not work — the modifier must be held.
 
 ## agent-browser notes (verified 2026-10-24)
-- `save-state`/`load-state` do not exist — the session persists in `.browser-profile/`.
+- `save-state`/`load-state` are only for explicit backup/restore inside `.browser-profile/`; the session already persists there.
 - Headless can get stuck on Cloudflare's anti-bot challenge even with a session — use `--headed` for the first pass.
 - `press Meta+k` returns success even if the shortcut did nothing — verify the effect with a follow-up eval/snapshot.
 - `find` requires a type: `find text "..."` / `role` / `label` / `placeholder`.

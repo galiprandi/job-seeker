@@ -63,7 +63,7 @@ node .agents/skills/browser-automation/scripts/browser.js close-all
 
 ## Parallel with separate sessions
 
-If work must run in parallel, give each agent its own session. Sessions have separate browsers, so they cannot interfere — but also separate auth, so each session needs login state (reuse `.browser-profile` is not shared; export/import via `save-state`/`load-state` if needed).
+If work must run in parallel, give each agent its own session. Sessions have separate browsers, so they cannot interfere — but also separate auth. `.browser-profile` is not shared between sessions; if a state backup is explicitly needed, keep it inside `.browser-profile/` and load it into the other session.
 
 ```bash
 # Agent A

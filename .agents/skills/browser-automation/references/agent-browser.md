@@ -11,6 +11,8 @@ node .agents/skills/browser-automation/scripts/browser.js exec <agent-browser-cm
 
 `exec` forwards args to `agent-browser` unchanged. Everything below that is not a wrapper command goes through `exec`.
 
+For file downloads, do not use `exec download` or manual clicks. Use the wrapper command `download <selector> <path>`: it clicks the control, waits for the download, saves inside the repo, and verifies a non-empty file.
+
 ## Command hierarchy (semantic first)
 
 Pick the first level that can do the job:
@@ -24,7 +26,7 @@ Pick the first level that can do the job:
 
 | Command | Args | Description |
 |---|---|---|
-| `open` | `<url>` | Launch browser and navigate (wrapper: adds blocklist + guide) |
+| `open` | `<url>` | Launch browser and navigate (wrapper: injects site guide) |
 | `navigate` | `<url>` | Navigate active tab to URL (wrapper `goto` maps here) |
 | `read` | `[url]` | Agent-readable page text (or fetch a URL without navigating) |
 | `snapshot` | `[-i] [-s <sel>]` | Accessibility tree with `@eN` refs; `-i` = interactive only |
@@ -48,17 +50,17 @@ Key names use `+` chords: `Control`, `Alt`, `Shift`, `Meta` (e.g. `Control+x`, `
 
 | Group | Commands |
 |---|---|
-| Elements | `dblclick`, `hover`, `focus`, `check`, `uncheck`, `select <sel> <val>`, `drag`, `upload <sel> <files>`, `download` |
+| Elements | `dblclick`, `hover`, `focus`, `check`, `uncheck`, `select <sel> <val>`, `drag`, `upload <sel> <files>` |
 | Navigation | `back`, `forward`, `reload`, `pushstate <url>` (SPA nav) |
 | Get info | `get text|html|value|attr|title|url|count|box|styles` |
 | State checks | `is visible|enabled|checked <sel>` |
 | Scroll/mouse | `scroll <dir> [px]`, `scrollintoview <sel>`, `mouse move|down|up|wheel` |
 | Capture | `screenshot [path]`, `pdf <path>`, `highlight <sel>` |
 | Tabs | `tab [new|list|close|<id>]`; `tab new --label <name>` for named tabs |
-| Network | `network requests [--filter <pat>]`, `network route|unroute`, `network har start|stop` |
+| Network | `network requests [--filter <pat>]`, `network route|unroute`, `network har start|stop` (wrapper requires HAR output inside `.browser-profile/`) |
 | Console | `console [--clear]`, `errors [--clear]` |
-| Storage | `cookies get|set|clear`, `storage local|session` |
-| State | `state save <path>`, `state load <path>` (wrapper: `save-state`/`load-state`) |
+| Storage | `cookies set|clear`, `storage local|session set|clear` (wrapper blocks cookie/storage reads because they can export credentials) |
+| State | `state save <path>`, `state load <path>` (wrapper: `save-state`/`load-state`; wrapper paths must stay inside `.browser-profile/`) |
 | Sessions | `session`, `session list`, `session info` |
 | Setup | `install`, `upgrade`, `doctor`, `profiles` |
 

@@ -2,15 +2,31 @@
 
 *Validated Aug 2026. These are undocumented internal endpoints — they may change without notice.*
 
-## CSRF token
+## Authorized use boundary
 
-Extract from `JSESSIONID` cookie:
+Use these endpoints only inside the user's own authenticated browser session, for user-directed single conversations and explicit messages. Do not use them for bulk messaging, unsolicited outreach, scraping, automation across accounts, or any action the user did not approve. Cookies and CSRF values must stay inside the page context: compute and consume them in the same `eval`; never print, save, or reuse them outside the browser.
+
+## CSRF handling
+
+Compute the CSRF header inside the same request helper. Do not return it in `eval` output:
+
 ```js
-var csrf = document.cookie.split('; ').find(function(c){return c.indexOf('JSESSIONID=')===0});
-csrf = csrf ? csrf.split('=')[1].replace(/"/g,'') : '';
+async function voyagerFetch(path, options) {
+  var csrfCookie = document.cookie.split('; ').find(function(c){return c.indexOf('JSESSIONID=')===0});
+  var csrf = csrfCookie ? csrfCookie.split('=')[1].replace(/"/g,'') : '';
+  return fetch(path, Object.assign({}, options || {}, {
+    credentials: 'include',
+    headers: Object.assign({
+      'accept': 'application/vnd.linkedin.normalized+json+2.1',
+      'x-restli-protocol-version': '2.0.0',
+      'x-li-lang': 'en_US',
+      'csrf-token': csrf
+    }, (options && options.headers) || {})
+  }));
+}
 ```
 
-The value typically starts with `ajax:` prefix.
+The cookie value typically starts with an `ajax:` prefix.
 
 ## Self profile ID
 

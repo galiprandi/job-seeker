@@ -169,6 +169,6 @@ Content-Type: application/json
 **Note:** The access key is exposed in client-side code by design (it's a public form endpoint). For production, consider using a backend proxy or serverless function to keep the key out of the client bundle. Alternatively, inject the key at build time from a secret manager.
 
 ## agent-browser notes (verified 2026-10-24)
-- `save-state`/`load-state` do not exist — the session persists in `.browser-profile/`.
+- `save-state`/`load-state` are only for explicit backup/restore inside `.browser-profile/`; the session already persists there.
 - BLOCKER: `app.web3forms.com` gets stuck on the Cloudflare JS Challenge (headless and headed, ~50s without clearing) — the dashboard is NOT accessible via automated browser.
 - Reliable path: `POST https://api.web3forms.com/submit` directly (documented above) — works without a browser.

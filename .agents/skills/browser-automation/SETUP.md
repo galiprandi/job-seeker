@@ -18,6 +18,7 @@ Without a global install, `npx agent-browser <cmd>` works too.
 ## Configuration
 
 - `agent-browser.json` at the consuming repo root: committed, repo-scoped defaults (namespace, profile, headed, downloads, screenshots). The skill ships a template (`scripts/agent-browser.template.json`); the wrapper auto-copies it into the repo root on first use, substituting the repo name as namespace — never overwrites an existing file.
+- `downloadPath: "./downloads"` means `<repo>/downloads`, not `~/downloads`. For agent-visible file downloads, prefer `browser.js download <selector> <path>`, which controls the destination explicitly and verifies the result.
 - Env vars the wrapper sets on its own (do not configure by hand):
   - `AGENT_BROWSER_PROFILE` → repo's `.browser-profile/`
   - `AGENT_BROWSER_NAMESPACE` → repo directory name (per-repo daemon isolation)
@@ -34,7 +35,7 @@ node .agents/skills/browser-automation/scripts/browser.js open https://example.c
 - Sessions (logins) persist in `.browser-profile/` — same directory as the previous engine; the profile is 100% compatible.
 - **Never run two browsers on the same profile at once** (SingletonLock).
 - **Google sites (Gmail, Calendar, Drive):** the login must happen INSIDE the automated browser (headed) — Google rejects sign-ins inherited from regular Chrome in a CDP context. Once logged in, the session persists.
-- **All authentication is manual login inside the dedicated browser.** No passwords through chat channels, no credential vaults — the Chrome profile is the only credential store.
+- **Authentication prefers phone-completable flows** (link codes, push approvals — e.g. WhatsApp phone-number linking) over on-screen login, since the user may not see the screen. When a site only supports on-screen auth, use the `remote-desktop` skill to give the user remote view+control of the desktop. No passwords through chat channels, no credential vaults — the Chrome profile is the only credential store.
 
 ## Diagnostics — `agent-browser doctor`
 
