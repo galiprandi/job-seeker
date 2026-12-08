@@ -120,8 +120,8 @@ async function main() {
     sleep(2000);
 
     // Step 5: Mark as sent
-    dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW() WHERE id=${contact.id}`);
-    dbWrite(`INSERT INTO outreach_messages (contact_id, channel, direction, body, status, sent_at) VALUES (${contact.id}, 'linkedin_dm', 'outbound', '${msg.replace(/'/g, "''")}', 'sent', NOW())`);
+    dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
+    dbWrite(`INSERT INTO outreach_messages (contact_id, channel, direction, body, status, sent_at) VALUES (${contact.id}, 'linkedin_dm', 'outbound', '${msg.replace(/'/g, "''")}', 'sent', strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
     console.log('SENT');
     sent++;
   }

@@ -51,4 +51,4 @@ npm install
 npm test
 ```
 
-You need a Postgres database (Neon free tier works) to test DB-dependent features. Create a `.env` with `DATABASE_URL`.
+You need Node.js 26+ (`node:sqlite` built-in). The database is a local `jobseeker.db` file auto-created on first `db.js` run — no setup needed.

@@ -22,12 +22,12 @@ The user says `apply` (or variants: "apply to N jobs", "postulate", "search jobs
   ```
 - [ ] Load strategy (see AGENTS.md "Strategy levels"):
   ```bash
-  node scripts/db.js "SELECT data->'strategy' AS strategy FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.strategy') AS strategy FROM users WHERE id = <user_id>"
   ```
   Respect: `apply_batch_size` (max jobs per session), `match_threshold` (must_only / must_strong / must_strong_nice), `relax_must_haves` (loosen Must-have filtering). If `apply_batch_size = 0`, don't auto-apply, only present matches for manual approval
 - [ ] Read profile and existing applications via db CLI:
   ```bash
-  node scripts/db.js "SELECT data->'profile' AS profile, data->'job_preferences' AS prefs, data->'personal_info' AS personal FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.job_preferences') AS prefs, json_extract(data,'$.personal_info') AS personal FROM users WHERE id = <user_id>"
   node scripts/db.js "SELECT url FROM applications WHERE user_id = <user_id>"
   ```
 - [ ] **DB is the single source of truth for ALL form fields.** Before filling ANY form (LinkedIn, Lever, Greenhouse, Workday, SuccessFactors, custom sites), the agent must have the profile data loaded in context. **Never invent, guess, or fabricate any value.** If a required field is not in the DB, STOP, ask the user, save the answer to DB, then continue. This is Gold Rule 5c.
@@ -117,7 +117,7 @@ For each selected job:
 7. Register in DB via db CLI:
 
 ```bash
-node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, 'linkedin', '<company>', '<role>', '<url>', 'applied', '<json>'::jsonb)" --write
+node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, 'linkedin', '<company>', '<role>', '<url>', 'applied', '<json>')" --write
 ```
 
 `data` should include: match reason, method (easy_apply), location, questions_answered count.
@@ -203,7 +203,7 @@ All personal data lives in the DB, never in scripts or docs. The agent and scrip
 - AWS experience: `users.data.form_answers.aws_experience`
 - English comfort (open text): `users.data.form_answers.english_comfort`
 
-**If a key doesn't exist in `form_answers`:** the script skips the field (doesn't invent it). The agent must stop, ask the user, save the answer to DB (`jsonb_set` on `users.data.form_answers`), then continue. Gold Rule 5c.
+**If a key doesn't exist in `form_answers`:** the script skips the field (doesn't invent it). The agent must stop, ask the user, save the answer to DB (`json_set` on `users.data.form_answers`), then continue. Gold Rule 5c.
 
 ## Script reference
 

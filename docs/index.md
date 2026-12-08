@@ -27,7 +27,7 @@ features:
     details: Job search and networking strategies ordered by effectiveness, with response rates and hire rates from real research data.
     icon: 📊
   - title: Candidate-Agnostic
-    details: No personal data in the repo. Everything lives in your Postgres database. Clone, run onboarding, and your profile persists across machines.
+    details: No personal data in the repo. Everything lives in your SQLite database. Clone, run onboarding, and your profile persists across machines.
     icon: 🔒
   - title: Anti-LLM Messages
     details: Built-in checklist ensures recruiter replies sound human, not like ChatGPT. No em-dashes, no bullet points, conversational tone.
@@ -42,10 +42,10 @@ features:
 You don't need to know how to code. If you use an AI coding agent like **[Claude Code](https://claude.com/product/claude-code)**, **[Codex](https://openai.com/codex)**, or **[Antigravity](https://antigravity.google/)** (all have free options), just copy and paste this prompt into it:
 
 ```text
-Clone the repository https://github.com/<your-username>/job-seeker, run npm install, then read AGENTS.md and .agents/skills/onboarding/SKILL.md and run the onboarding flow. Walk me through each step and ask for anything you need (LinkedIn/Gmail logins, a Neon Postgres connection string, etc.).
+Clone the repository https://github.com/<your-username>/job-seeker, run npm install, then read AGENTS.md and .agents/skills/onboarding/SKILL.md and run the onboarding flow. Walk me through each step and ask for anything you need (LinkedIn/Gmail logins, etc.).
 ```
 
-That's it. The agent will clone the repo, install dependencies, and walk you through onboarding step by step. It will ask you to log into LinkedIn and Gmail manually (in a visible browser window) and to provide a free Postgres connection string from [Neon](https://neon.tech). After that, you just talk to it in plain language: "apply to 5 jobs", "check for updates", "run the daily routine".
+That's it. The agent will clone the repo, install dependencies, and walk you through onboarding step by step. It will ask you to log into LinkedIn and Gmail manually (in a visible browser window) in a visible browser window). The database is a local SQLite file created automatically, no connection string needed. After that, you just talk to it in plain language: "apply to 5 jobs", "check for updates", "run the daily routine".
 
 ## What it does
 

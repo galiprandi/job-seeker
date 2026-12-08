@@ -1,6 +1,6 @@
 ---
 name: memory
-description: Autonomous user preference detection, storage and injection. The agent detects preferences from conversation, saves them to Postgres, and loads active ones at the start of every flow.
+description: Autonomous user preference detection, storage and injection. The agent detects preferences from conversation, saves them to the DB, and loads active ones at the start of every flow.
 trigger: memory
 ---
 # Memory — Autonomous preference management
@@ -49,7 +49,7 @@ All preferences live in the `preferences` table, accessed via `scripts/db.js`:
 
 ```sql
 preferences (
-  id SERIAL PRIMARY KEY,
+  id INTEGER PRIMARY KEY,
   user_id INTEGER REFERENCES users(id),
   category TEXT NOT NULL,        -- job_search, communication, compensation, tooling, workflow
   key TEXT NOT NULL,             -- e.g. "avoid_industries", "reply_language", "salary_min"
@@ -57,8 +57,8 @@ preferences (
   confidence REAL DEFAULT 1.0,   -- 1.0 explicit, 0.7 inferred, 0.5 auto-summarized
   source TEXT DEFAULT 'explicit_statement', -- explicit_statement | inferred | correction
   status TEXT DEFAULT 'active',  -- active | superseded
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  created_at TEXT DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+  updated_at TEXT DEFAULT strftime('%Y-%m-%dT%H:%M:%fZ','now'),
   UNIQUE(user_id, category, key)
 )
 ```
@@ -76,7 +76,7 @@ preferences (
 ### Save a new preference
 
 ```bash
-node scripts/db.js "INSERT INTO preferences (user_id, category, key, value, confidence, source) VALUES (<user_id>, '<category>', '<key>', '<value>', <confidence>, '<source>') ON CONFLICT (user_id, category, key) DO UPDATE SET value = EXCLUDED.value, confidence = EXCLUDED.confidence, source = EXCLUDED.source, updated_at = NOW()" --write
+node scripts/db.js "INSERT INTO preferences (user_id, category, key, value, confidence, source) VALUES (<user_id>, '<category>', '<key>', '<value>', <confidence>, '<source>') ON CONFLICT (user_id, category, key) DO UPDATE SET value = EXCLUDED.value, confidence = EXCLUDED.confidence, source = EXCLUDED.source, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')" --write
 ```
 
 The `ON CONFLICT` clause handles updates: if the preference already exists, it replaces the value and bumps `updated_at`. No need to check first.

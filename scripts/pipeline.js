@@ -16,16 +16,11 @@
  *   node scripts/pipeline.js --company <name>         Filter by company name
  *   node scripts/pipeline.js -h|--help                This help
  *
- * No external dependencies. Uses `pg` (already installed) and raw ANSI codes.
+ * No external dependencies. Uses `node:sqlite` (Node 26+) and raw ANSI codes.
  */
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const { Client } = require('pg');
-
-const REPO_ROOT = path.resolve(__dirname, '..');
-const ENV_PATH = path.join(REPO_ROOT, '.env');
+const { getDb, parseJsonCols } = require('../lib/db');
 
 // --- Pipeline stages (ordered left to right) ---
 const ACTIVE_STAGES = [
@@ -85,28 +80,6 @@ const STAGE_LABEL = {
   withdrawn: 'WITHDRAWN',
   skipped: 'SKIPPED',
 };
-
-// --- .env parsing (same pattern as db.js, no dotenv dependency) ---
-function loadEnv(envPath) {
-  if (!fs.existsSync(envPath)) {
-    fail(`No .env found at ${envPath}. Run the onboarding skill first.`);
-  }
-  const raw = fs.readFileSync(envPath, 'utf8');
-  const out = {};
-  for (const line of raw.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    let val = trimmed.slice(eq + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
-    }
-    out[key] = val;
-  }
-  return out;
-}
 
 function fail(msg, code = 1) {
   console.error(`[pipeline] ${msg}`);
@@ -319,41 +292,40 @@ function printCardDetail(app, messages) {
 }
 
 // --- DB operations ---
-async function getRows(client, opts = {}) {
+function getRows(db, opts = {}) {
   let sql = `SELECT id, user_id, platform, company, role, url, status, applied_at, data FROM applications WHERE user_id = ${process.env.USER_ID || 1}`;
   const params = [];
   if (opts.stage) {
     params.push(opts.stage);
-    sql += ` AND status = $1`;
+    sql += ` AND status = ?`;
   }
   if (opts.company) {
     params.push(`%${opts.company}%`);
-    sql += ` AND company ILIKE $${params.length}`;
+    sql += ` AND company LIKE ?`;
   }
   if (!opts.closed && !opts.stage) {
     const activeList = ACTIVE_STAGES.map((s) => `'${s}'`).join(',');
     sql += ` AND status IN (${activeList})`;
   }
   sql += ` ORDER BY applied_at DESC`;
-  const r = await client.query(sql, params);
-  return r.rows;
+  return parseJsonCols(db.prepare(sql).all(...params));
 }
 
-async function moveCard(client, id, newStage) {
+function moveCard(db, id, newStage) {
   if (!ALL_STAGES.includes(newStage)) {
     fail(`Invalid stage: "${newStage}". Valid stages: ${ALL_STAGES.join(', ')}`);
   }
 
   // Get current state
-  const cur = await client.query(
-    `SELECT id, status, data FROM applications WHERE id = $1 AND user_id = ${process.env.USER_ID || 1}`,
-    [id]
-  );
-  if (cur.rows.length === 0) {
+  const cur = db.prepare(
+    `SELECT id, status, data FROM applications WHERE id = ? AND user_id = ${process.env.USER_ID || 1}`
+  ).all(id);
+  if (cur.length === 0) {
     fail(`Card #${id} not found.`);
   }
-  const oldStatus = cur.rows[0].status;
-  const oldData = cur.rows[0].data || {};
+  const oldStatus = cur[0].status;
+  let oldData = {};
+  try { oldData = cur[0].data ? JSON.parse(cur[0].data) : {}; } catch { oldData = {}; }
 
   if (oldStatus === newStage) {
     console.log(`Card #${id} is already in ${newStage}. No change.`);
@@ -368,106 +340,82 @@ async function moveCard(client, id, newStage) {
     from: oldStatus,
   });
 
-  // Update with jsonb_set for stage_history
   const newData = JSON.stringify({ ...oldData, stage_history: history });
-  await client.query(
-    `UPDATE applications SET status = $1, data = $2::jsonb WHERE id = $3 AND user_id = ${process.env.USER_ID || 1}`,
-    [newStage, newData, id]
-  );
+  db.prepare(
+    `UPDATE applications SET status = ?, data = ? WHERE id = ? AND user_id = ${process.env.USER_ID || 1}`
+  ).run(newStage, newData, id);
 
   const color = STAGE_COLOR[newStage] || C.reset;
   console.log(`Moved #${id} ${C.dim}${oldStatus}${C.reset} -> ${color}${newStage}${C.reset}`);
 }
 
-async function getCardDetail(client, id) {
-  const appRes = await client.query(
-    `SELECT id, user_id, platform, company, role, url, status, applied_at, data FROM applications WHERE id = $1 AND user_id = ${process.env.USER_ID || 1}`,
-    [id]
-  );
-  if (appRes.rows.length === 0) {
+function getCardDetail(db, id) {
+  const appRes = parseJsonCols(db.prepare(
+    `SELECT id, user_id, platform, company, role, url, status, applied_at, data FROM applications WHERE id = ? AND user_id = ${process.env.USER_ID || 1}`
+  ).all(id));
+  if (appRes.length === 0) {
     fail(`Card #${id} not found.`);
   }
-  const app = appRes.rows[0];
-  const msgRes = await client.query(
-    `SELECT id, channel, direction, sender, subject, body, status, received_at, sent_at FROM messages WHERE application_id = $1 ORDER BY COALESCE(received_at, sent_at) DESC`,
-    [id]
-  );
-  printCardDetail(app, msgRes.rows);
+  const app = appRes[0];
+  const msgRes = db.prepare(
+    `SELECT id, channel, direction, sender, subject, body, status, received_at, sent_at FROM messages WHERE application_id = ? ORDER BY COALESCE(received_at, sent_at) DESC`
+  ).all(id);
+  printCardDetail(app, msgRes);
 }
 
 // --- main ---
-async function main() {
+function main() {
   if (flags.help) {
     usage();
     return;
   }
 
-  const env = loadEnv(ENV_PATH);
-  if (!env.DATABASE_URL) fail('DATABASE_URL is not set in .env');
-  const connStr = env.DATABASE_URL.replace(
-    /sslmode=(require|prefer|verify-ca)\b/i,
-    'sslmode=verify-full'
-  );
+  const db = getDb();
 
-  const client = new Client({ connectionString: connStr });
-  try {
-    await client.connect();
-  } catch (e) {
-    fail(`Connection failed: ${e.message}`);
+  // --move <id> <stage>
+  if (flags.move) {
+    const id = parseInt(positional[0], 10);
+    const newStage = positional[1];
+    if (!id || !newStage) fail('--move requires <id> <stage>');
+    moveCard(db, id, newStage);
+    return;
   }
 
-  try {
-    // --move <id> <stage>
-    if (flags.move) {
-      const id = parseInt(positional[0], 10);
-      const newStage = positional[1];
-      if (!id || !newStage) fail('--move requires <id> <stage>');
-      await moveCard(client, id, newStage);
-      return;
-    }
-
-    // --card <id>
-    if (flags.card) {
-      const id = parseInt(positional[0], 10);
-      if (!id) fail('--card requires <id>');
-      await getCardDetail(client, id);
-      return;
-    }
-
-    // --funnel
-    if (flags.funnel) {
-      const rows = await getRows(client, { closed: true });
-      printFunnel(rows);
-      return;
-    }
-
-    // --stage <stage>
-    if (flags.stage) {
-      const stage = positional[0];
-      if (!stage) fail('--stage requires a stage name');
-      if (!ALL_STAGES.includes(stage)) {
-        fail(`Invalid stage: "${stage}". Valid: ${ALL_STAGES.join(', ')}`);
-      }
-      const rows = await getRows(client, { stage, closed: true });
-      printBoard(rows, true);
-      return;
-    }
-
-    // --company <name>
-    if (flags.company) {
-      const name = positional[0];
-      if (!name) fail('--company requires a name');
-      const rows = await getRows(client, { company: name, closed: true });
-      printBoard(rows, true);
-      return;
-    }
-
-    // default: print board
-    const rows = await getRows(client, { closed: flags.closed });
-    printBoard(rows, flags.closed);
-  } finally {
-    await client.end();
+  // --card <id>
+  if (flags.card) {
+    const id = parseInt(positional[0], 10);
+    if (!id) fail('--card requires <id>');
+    getCardDetail(db, id);
+    return;
   }
+
+  // --funnel
+  if (flags.funnel) {
+    printFunnel(getRows(db, { closed: true }));
+    return;
+  }
+
+  // --stage <stage>
+  if (flags.stage) {
+    const stage = positional[0];
+    if (!stage) fail('--stage requires a stage name');
+    if (!ALL_STAGES.includes(stage)) {
+      fail(`Invalid stage: "${stage}". Valid: ${ALL_STAGES.join(', ')}`);
+    }
+    printBoard(getRows(db, { stage, closed: true }), true);
+    return;
+  }
+
+  // --company <name>
+  if (flags.company) {
+    const name = positional[0];
+    if (!name) fail('--company requires a name');
+    printBoard(getRows(db, { company: name, closed: true }), true);
+    return;
+  }
+
+  // default: print board
+  printBoard(getRows(db, { closed: flags.closed }), flags.closed);
 }
 
-main().catch((e) => fail(`Unexpected: ${e.message}`));
+main();

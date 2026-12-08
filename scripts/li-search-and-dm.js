@@ -159,8 +159,8 @@ async function main() {
       pressKey('Enter');
       sleep(2000);
 
-      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW() WHERE id=${contact.id}`);
-      dbWrite(`INSERT INTO outreach_messages (contact_id, channel, direction, subject, body, status, sent_at) VALUES (${contact.id}, 'linkedin_dm', 'outbound', '${subject.replace(/'/g, "''")}', '${msg.replace(/'/g, "''")}', 'sent', NOW())`);
+      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
+      dbWrite(`INSERT INTO outreach_messages (contact_id, channel, direction, subject, body, status, sent_at) VALUES (${contact.id}, 'linkedin_dm', 'outbound', '${subject.replace(/'/g, "''")}', '${msg.replace(/'/g, "''")}', 'sent', strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
       console.log('DM SENT');
       sent++;
     } else {
@@ -206,7 +206,7 @@ async function main() {
       if (sendRef) {
         clickRef(sendRef);
         sleep(2000);
-        dbWrite(`UPDATE outreach_contacts SET status='connection_sent', contacted_at=NOW() WHERE id=${contact.id}`);
+        dbWrite(`UPDATE outreach_contacts SET status='connection_sent', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
         console.log('CONNECT REQUEST SENT');
         connected++;
       } else {

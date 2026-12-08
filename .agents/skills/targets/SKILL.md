@@ -25,12 +25,12 @@ The third sourcing pillar alongside `radar` (passive alerts) and `apply` (Linked
   ```
 - [ ] Load strategy (see AGENTS.md "Strategy levels"):
   ```bash
-  node scripts/db.js "SELECT data->'strategy' AS strategy FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.strategy') AS strategy FROM users WHERE id = <user_id>"
   ```
   Respect: `targets_batch_size` (max companies per session, 0 = don't run, "all" = no limit), `match_threshold`, `relax_must_haves`. If `targets` is not in `sources_active`, skip this flow entirely
 - [ ] Load profile, job preferences, CV and photo paths:
   ```bash
-  node scripts/db.js "SELECT data->'profile' AS profile, data->'job_preferences' AS prefs, data->'cv_path' AS cv_path, data->'photo_path' AS photo_path, data->'style_profile' AS style_profile FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.job_preferences') AS prefs, json_extract(data,'$.cv_path') AS cv_path, json_extract(data,'$.photo_path') AS photo_path, json_extract(data,'$.style_profile') AS style_profile FROM users WHERE id = <user_id>"
   ```
 - [ ] Load company registrations to see current state:
   ```bash
@@ -95,7 +95,7 @@ For each company with `registration_status = 'pending'` (or `profile_completed =
    - Salary expectation: from `job_preferences.salary.value` (only if field is required)
 6. **Update DB after each company:**
    ```bash
-   node scripts/db.js "UPDATE company_registrations SET registration_status = 'registered', profile_completed = true, ats_platform = '<ats>', login_method = '<google|linkedin|email>', profile_url = '<url if available>', last_visit_at = NOW(), updated_at = NOW(), data = '<json with credentials if email login>'::jsonb WHERE id = <id>" --write
+   node scripts/db.js "UPDATE company_registrations SET registration_status = 'registered', profile_completed = true, ats_platform = '<ats>', login_method = '<google|linkedin|email>', profile_url = '<url if available>', last_visit_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), data = '<json with credentials if email login>' WHERE id = <id>" --write
    ```
 7. **Subscribe to job alerts** if the ATS or career site supports it. This is critical for passive monitoring of new openings:
    - **Greenhouse**: look for "Subscribe to alerts" or "Email me new jobs" link on the job board. Enter email, select job categories or keywords (AI, Engineering, Remote)
@@ -112,7 +112,7 @@ For each company with `registration_status = 'pending'` (or `profile_completed =
    - **Email**: use the user's email (from `users.data.profile.email`) so alerts route through the Gmail filter
    - Update DB with alert status:
      ```bash
-     node scripts/db.js "UPDATE company_registrations SET data = jsonb_set(COALESCE(data, '{}'::jsonb), '{alerts_subscribed}', 'true'::jsonb), notes = COALESCE(notes, '') || ' | Alerts subscribed' WHERE id = <id>" --write
+     node scripts/db.js "UPDATE company_registrations SET data = json_set(COALESCE(data, '{}'), '$.alerts_subscribed', 'true'), notes = COALESCE(notes, '') || ' | Alerts subscribed' WHERE id = <id>" --write
      ```
    - If alerts not available on the platform, note it:
      ```bash
@@ -147,11 +147,11 @@ For each company with `registration_status = 'registered'` and `applied_jobs_cou
 5. **Apply** following the ATS-specific flow (see ATS guide below)
 6. **Register each application in DB:**
    ```bash
-   node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, '<company_lowercase>', '<company>', '<role>', '<url>', 'applied', '<json with match_reason, ats_type, location, salary_if_known>'::jsonb)" --write
+   node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, '<company_lowercase>', '<company>', '<role>', '<url>', 'applied', '<json with match_reason, ats_type, location, salary_if_known>')" --write
    ```
 7. **Update company registration:**
    ```bash
-   node scripts/db.js "UPDATE company_registrations SET applied_jobs_count = applied_jobs_count + <N>, last_applied_at = NOW(), updated_at = NOW() WHERE id = <id>" --write
+   node scripts/db.js "UPDATE company_registrations SET applied_jobs_count = applied_jobs_count + <N>, last_applied_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
    ```
 
 ### Phase 3 — Report
@@ -267,7 +267,7 @@ node scripts/db.js "SELECT * FROM company_registrations WHERE user_id = <user_id
 
 | Column | Type | Purpose |
 |---|---|---|
-| `id` | SERIAL PK | |
+| `id` | INTEGER PK | |
 | `user_id` | INTEGER FK → users | Always 1 |
 | `company` | TEXT | Company name (unique per user) |
 | `region` | TEXT | `latam` or `argentina` |
@@ -275,16 +275,16 @@ node scripts/db.js "SELECT * FROM company_registrations WHERE user_id = <user_id
 | `careers_url` | TEXT | Direct URL to careers page |
 | `ats_platform` | TEXT | Detected ATS type |
 | `registration_status` | TEXT | `pending`, `registered`, `no_fit`, `manual_login_needed`, `manual_apply_needed` |
-| `profile_completed` | BOOLEAN | Whether profile was fully filled |
+| `profile_completed` | INTEGER (0/1) | Whether profile was fully filled |
 | `profile_url` | TEXT | URL to user's profile on the platform (if available) |
 | `login_method` | TEXT | `google`, `linkedin`, `email` |
 | `applied_jobs_count` | INTEGER | How many jobs applied to via this flow |
-| `last_visit_at` | TIMESTAMPTZ | Last time the careers page was visited |
-| `last_applied_at` | TIMESTAMPTZ | Last time an application was submitted |
+| `last_visit_at` | TEXT | Last time the careers page was visited |
+| `last_applied_at` | TEXT | Last time an application was submitted |
 | `notes` | TEXT | Free-form notes (ATS details, role observations, no_fit reasons) |
-| `data` | JSONB | Credentials (if email login), extra metadata |
-| `created_at` | TIMESTAMPTZ | |
-| `updated_at` | TIMESTAMPTZ | |
+| `data` | TEXT | Credentials (if email login), extra metadata |
+| `created_at` | TEXT | |
+| `updated_at` | TEXT | |
 
 Typical queries:
 ```bash
@@ -295,13 +295,13 @@ node scripts/db.js "SELECT id, company, region, careers_url, ats_platform, notes
 node scripts/db.js "SELECT id, company, careers_url, ats_platform FROM company_registrations WHERE user_id = <user_id> AND registration_status = 'registered' AND applied_jobs_count = 0 ORDER BY company"
 
 # Update after registration
-node scripts/db.js "UPDATE company_registrations SET registration_status = 'registered', profile_completed = true, ats_platform = '<ats>', login_method = '<method>', profile_url = '<url>', last_visit_at = NOW(), updated_at = NOW() WHERE id = <id>" --write
+node scripts/db.js "UPDATE company_registrations SET registration_status = 'registered', profile_completed = true, ats_platform = '<ats>', login_method = '<method>', profile_url = '<url>', last_visit_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
 
 # Mark as no_fit
-node scripts/db.js "UPDATE company_registrations SET registration_status = 'no_fit', notes = '<reason>', last_visit_at = NOW(), updated_at = NOW() WHERE id = <id>" --write
+node scripts/db.js "UPDATE company_registrations SET registration_status = 'no_fit', notes = '<reason>', last_visit_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
 
 # Increment applied count
-node scripts/db.js "UPDATE company_registrations SET applied_jobs_count = applied_jobs_count + <N>, last_applied_at = NOW(), updated_at = NOW() WHERE id = <id>" --write
+node scripts/db.js "UPDATE company_registrations SET applied_jobs_count = applied_jobs_count + <N>, last_applied_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
 ```
 
 ## Rules
@@ -314,7 +314,7 @@ node scripts/db.js "UPDATE company_registrations SET applied_jobs_count = applie
 - **Gold Rule 6.** If applying via email (not ATS form) → show draft to user before sending
 - **Anti-ban.** 3-5 second delays, max 5 applications per company per session
 - **Dedup.** Check `applications` table before applying. Don't apply to the same job twice
-- **Persist everything.** Registration status, profile completion, applications, credentials (in `data` JSONB)
+- **Persist everything.** Registration status, profile completion, applications, credentials (in `data` TEXT)
 - **CV and photo paths** come from `users.data.cv_path` and `users.data.photo_path`. Never hardcode paths
 - Single user (repo owner)
 

@@ -14,15 +14,15 @@
 If you use an AI coding agent like **[Claude Code](https://claude.com/product/claude-code)**, **[Codex](https://openai.com/codex)**, or **[Antigravity](https://antigravity.google/)** (download one if you don't have it yet, all have free options) and aren't sure how to get started, copy and paste this prompt into your agent:
 
 ```text
-Clone the repository https://github.com/<your-username>/job-seeker, run npm install, then read AGENTS.md and .agents/skills/onboarding/SKILL.md and run the onboarding flow. Walk me through each step and ask for anything you need (LinkedIn/Gmail logins, a Neon Postgres connection string, etc.).
+Clone the repository https://github.com/<your-username>/job-seeker, run npm install, then read AGENTS.md and .agents/skills/onboarding/SKILL.md and run the onboarding flow. Walk me through each step and ask for anything you need (LinkedIn/Gmail logins, etc.).
 ```
 
-The agent will clone the repo, install dependencies, and start onboarding, which sets up your browser, database, and profile. You'll only be asked to log into LinkedIn and Gmail manually and to provide a Postgres connection string (Neon's free tier works).
+The agent will clone the repo, install dependencies, and start onboarding, which sets up your browser, database, and profile. You'll only be asked to log into LinkedIn and Gmail manually. The database is a local SQLite file created automatically, no connection string needed.
 
 Job Seeker is a set of **markdown skills** that any coding agent (Devin, Claude, Cursor, opencode) consumes to automate the entire job search:
 
 - Searches LinkedIn with your Must-have filters
-- Fills Easy Apply forms from your Postgres DB
+- Fills Easy Apply forms from your local DB
 - Tracks every application in a kanban pipeline
 - Drafts recruiter replies in your writing style
 - Runs a daily routine while you review and approve
@@ -53,7 +53,7 @@ The average job seeker spends **5-8 hours per week** scrolling job boards, filli
 
 - **Search** your agent reads your profile and searches LinkedIn with your Must-have filters
 - **Apply** Easy Apply forms filled automatically with your data from the DB (no guessing, no inventing)
-- **Track** every application, message, and interview in a Postgres pipeline with a kanban view
+- **Track** every application, message, and interview in a pipeline with a kanban view
 - **Reply** recruiter messages drafted in your style, reviewed by you before sending
 - **Remember** your preferences are detected automatically and stored for future sessions
 
@@ -75,13 +75,13 @@ You: "apply to 5 jobs"
 3. The agent opens a browser, asks you to log into Gmail and LinkedIn, creates your DB, and profiles your CV
 4. You say: "apply to 5 jobs" and the agent searches, filters, applies and records everything
 
-Your profile, preferences, writing style and history live in Postgres (Neon). Your browser session persists in a dedicated profile. Nothing sensitive is committed to the repo. The repo is **candidate-agnostic**: clone it, run onboarding, and everything you need is stored in your DB. No file in the repo contains personal data.
+Your profile, preferences, writing style and history live in a local SQLite database. Your browser session persists in a dedicated profile. Nothing sensitive is committed to the repo. The repo is **candidate-agnostic**: clone it, run onboarding, and everything you need is stored in your DB. No file in the repo contains personal data.
 
 ## Flows
 
 | Flow | Trigger | What it does |
 |---|---|---|
-| `onboarding` | `onboarding` | Bootstrap: browser with dedicated profile, Gmail + LinkedIn login, Neon DB, user data |
+| `onboarding` | `onboarding` | Bootstrap: browser with dedicated profile, Gmail + LinkedIn login, local SQLite DB, user data |
 | `profile` | `profile` | Profiling: CV + questionnaire (30 preferences with weights) + voice/style + platform selection |
 | `strategy` | `strategy` | Configure job search aggressiveness level. All flows respect it |
 | `radar` | `radar` | Passive sourcing: register on job boards, configure alerts, Gmail filter to Job Alerts folder |
@@ -98,7 +98,7 @@ Your profile, preferences, writing style and history live in Postgres (Neon). Yo
 | Tool | Location | Usage |
 |---|---|---|
 | `agent-browser` | `.agents/skills/browser-automation/scripts/browser.js` wrapper | Browser automation: open/close/goto/tabs via wrapper. Other commands (click, fill, snapshot) via `exec` passthrough |
-| `db` | `scripts/db.js` | Safe Postgres CLI. Reads `DATABASE_URL` from `.env`, JSON output, read-only by default (`--write` for writes) |
+| `db` | `scripts/db.js` | Safe SQLite CLI. Reads local `jobseeker.db`, JSON output, read-only by default (`--write` for writes) |
 | `linkedin-warm-sourcing` | `scripts/linkedin-warm-sourcing.js` | Discover internal contacts, alumni, ex-colleagues, and recruiters at target companies |
 | `pipeline` | `scripts/pipeline.js` | Kanban board CLI for application tracking. Print board, move cards, view funnel, card details |
 | `dashboard` | `scripts/dashboard.js` | Local web dashboard. Serves at `http://localhost:7531`. The agent opens it at the end of a round |
@@ -113,7 +113,7 @@ Works best for tech professionals who use LinkedIn as their primary job platform
 - npx
 - A LinkedIn account
 - A Gmail account
-- A Postgres database (Neon recommended, free tier works)
+- Node.js 26+ (required for built-in `node:sqlite`)
 
 `npm install` handles all dependencies. `agent-browser` needs no install — the wrapper resolves it (node_modules/.bin → global → `npx -y agent-browser`); `npm i -g agent-browser` is optional and only saves the npx lookup.
 
@@ -125,10 +125,10 @@ cd job-seeker
 npm install
 ```
 
-Create `.env` with your connection string:
+The database needs no configuration. Optionally create `.env` to relocate it:
 
 ```
-DATABASE_URL=postgresql://user:pass@ep-xxx.neon.tech/dbname?sslmode=require
+JOBSEEKER_DB=/path/to/custom.db
 ```
 
 Open your coding agent in the repo and say: "run the onboarding skill"
@@ -147,8 +147,8 @@ After onboarding, try:
 ## Stack
 
 - **Browser:** `agent-browser` (resolved by the wrapper, no install required). Persistent `.browser-profile`, `headed` per `agent-browser.json`
-- **DB:** PostgreSQL via Neon (cloud). Portable across machines
-- **Node:** `pg` for DB access, `agent-browser` for browser automation
+- **DB:** SQLite via `node:sqlite` (Node 26+ built-in). Single local file, zero deps, zero server
+- **Node:** Node 26+ (`node:sqlite` built-in), `agent-browser` for browser automation
 - **Skills:** Markdown in `.agents/skills/`. Universal, not tied to one agent
 - **Tests:** Vitest for browser wrapper and script tests
 
@@ -158,7 +158,7 @@ After onboarding, try:
 .agents/skills/              # Skills consumed by any agent
   apply/SKILL.md             # Job search and application
   daily/SKILL.md             # Periodic routine
-  db/SKILL.md                # Safe Postgres CLI usage
+  db/SKILL.md                # Safe SQLite CLI usage
   memory/SKILL.md            # Autonomous preference detection and injection
   news/SKILL.md              # Updates review and follow-up
   onboarding/SKILL.md        # Onboarding
@@ -168,7 +168,7 @@ After onboarding, try:
   strategy/SKILL.md          # Search aggressiveness configuration
   targets/SKILL.md           # Active direct sourcing
 scripts/                     # Automation scripts (browser via .agents/skills/browser-automation/scripts/browser.js)
-  db.js                      # Safe Postgres CLI
+  db.js                      # Safe SQLite CLI
   linkedin-search.js         # Search LinkedIn posts for job openings
   linkedin-warm-sourcing.js  # Discover internal contacts, alumni, ex-colleagues, recruiters
   linkedin-invite.js         # Send LinkedIn connection requests
@@ -195,11 +195,11 @@ assets/                      # Visual assets for README
   demo-terminal.webm         # Demo video of apply flow
 vitest.config.mjs            # Vitest configuration
 agent-browser.json            # agent-browser config (namespace, profile, headed)
-.env                         # DATABASE_URL (not tracked)
+.env                         # Optional overrides like JOBSEEKER_DB (not tracked)
 .browser-profile/            # Persistent Chrome profile (not tracked)
 PLATFORMS.md                 # Platform catalog (community)
 STRATEGIES.md                # Job search and networking strategies (ordered by effectiveness)
-DATA.md                      # Data map: tables, JSONB keys, flow ownership
+DATA.md                      # Data map: tables, JSON keys, flow ownership
 ADR.md                       # Architecture decisions
 AGENTS.md                    # Operational rules + Gold Rules
 DESIGN.md                    # Design tokens (placeholder, no UI yet)
@@ -212,8 +212,8 @@ LICENSE                      # MIT
 See `ADR.md` for details, or the [architecture reference](https://<your-username>.github.io/job-seeker/reference/architecture) in the docs. Summary:
 
 - **agent-browser** over MCP: native CLI, token-efficient snapshot refs
-- **Postgres** over Mongo: 70% of data is relational. JSONB for semi-structured
-- **Neon** for portability: clone on another machine, same `DATABASE_URL`, same profile
+- **SQLite** (`node:sqlite`) over a hosted DB: zero setup, single file, no server, works offline
+- **Local DB file** for portability: copy `jobseeker.db` to move your data between machines
 - **npx** over global installs: zero friction on clone
 - **Headless** by default: headed only for manual login and 2FA
 - **Skills in `.agents/skills/`**: universal format, works with any agent

@@ -175,7 +175,7 @@ async function main() {
     if (email && email.includes('@')) {
       console.log(`  -> Found email: ${email}`);
       // Save email and mark as contacted
-      dbQuerySafe(`UPDATE outreach_contacts SET email='${email.replace(/'/g, "''")}', status='contacted', contacted_at=NOW() WHERE id=${contact.id}`, true);
+      dbQuerySafe(`UPDATE outreach_contacts SET email='${email.replace(/'/g, "''")}', status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`, true);
       dbQuerySafe(`INSERT INTO outreach_messages (contact_id, channel, direction, subject, body, status) VALUES (${contact.id}, 'email', 'outbound', 'Open source project for your channel', '${msg.replace(/'/g, "''")}', 'draft')`, true);
       emailed++;
       console.log(`  -> Saved email, marked as contacted`);
@@ -189,8 +189,8 @@ async function main() {
         console.log(`  -> Found latest video: ${videoUrl}`);
         const result = leaveComment(videoUrl, msg);
         if (result === 'commented') {
-          dbQuerySafe(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW(), notes='Commented on latest video' WHERE id=${contact.id}`, true);
-          dbQuerySafe(`INSERT INTO outreach_messages (contact_id, channel, direction, body, status, sent_at) VALUES (${contact.id}, 'youtube_comment', 'outbound', '${msg.replace(/'/g, "''")}', 'sent', NOW())`, true);
+          dbQuerySafe(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), notes='Commented on latest video' WHERE id=${contact.id}`, true);
+          dbQuerySafe(`INSERT INTO outreach_messages (contact_id, channel, direction, body, status, sent_at) VALUES (${contact.id}, 'youtube_comment', 'outbound', '${msg.replace(/'/g, "''")}', 'sent', strftime('%Y-%m-%dT%H:%M:%fZ','now'))`, true);
           commented++;
           console.log(`  -> Commented successfully`);
         } else {

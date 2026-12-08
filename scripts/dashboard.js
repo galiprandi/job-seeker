@@ -13,17 +13,14 @@
  * The agent should open this at the end of a round (apply, news, daily)
  * so the user can visually review the pipeline status.
  *
- * No external dependencies beyond `pg` (already installed).
+ * No external dependencies beyond `node:sqlite` (Node 26+ built-in).
  */
 'use strict';
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { Client } = require('pg');
-
-const REPO_ROOT = path.resolve(__dirname, '..');
-const ENV_PATH = path.join(REPO_ROOT, '.env');
+const { getDb, parseJsonCols, REPO_ROOT } = require('../lib/db');
 
 const ACTIVE_STAGES = [
   'discovered', 'contacted', 'applied', 'in_review',
@@ -31,116 +28,107 @@ const ACTIVE_STAGES = [
 ];
 const CLOSED_STAGES = ['rejected', 'withdrawn', 'skipped'];
 
-function loadEnv() {
-  if (!fs.existsSync(ENV_PATH)) {
-    console.error('No .env found. Run the onboarding skill first.');
-    process.exit(1);
-  }
-  const raw = fs.readFileSync(ENV_PATH, 'utf8');
-  for (const line of raw.split('\n')) {
-    const t = line.trim();
-    if (!t || t.startsWith('#')) continue;
-    const eq = t.indexOf('=');
-    if (eq === -1) continue;
-    const key = t.slice(0, eq).trim();
-    let val = t.slice(eq + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
-    }
-    process.env[key] = val;
-  }
+function inClause(stages) {
+  return stages.map(() => '?').join(',');
 }
 
-async function getDb() {
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
-  return client;
-}
+function fetchPipelineData() {
+  const db = getDb();
+  const uid = process.env.USER_ID || 1;
 
-async function fetchPipelineData() {
-  const client = await getDb();
+  // Active applications by stage
+  const active = parseJsonCols(db.prepare(`
+    SELECT id, platform, company, role, url, status, applied_at,
+           json_extract(data,'$.match') as match,
+           json_extract(data,'$.source') as source,
+           json_extract(data,'$.location') as location
+    FROM applications
+    WHERE user_id = ? AND status IN (${inClause(ACTIVE_STAGES)})
+    ORDER BY CASE
+      WHEN status = 'offer' THEN 0
+      WHEN status = 'interview' THEN 1
+      WHEN status = 'screening' THEN 2
+      WHEN status = 'in_review' THEN 3
+      WHEN status = 'applied' THEN 4
+      WHEN status = 'contacted' THEN 5
+      WHEN status = 'discovered' THEN 6
+    END, applied_at DESC
+  `).all(uid, ...ACTIVE_STAGES));
+
+  // Closed applications
+  const closed = db.prepare(`
+    SELECT id, platform, company, role, status, applied_at
+    FROM applications
+    WHERE user_id = ? AND status IN (${inClause(CLOSED_STAGES)})
+    ORDER BY applied_at DESC
+    LIMIT 20
+  `).all(uid, ...CLOSED_STAGES);
+
+  // Funnel counts
+  const funnel = db.prepare(`
+    SELECT status, count(*) as count
+    FROM applications
+    WHERE user_id = ?
+    GROUP BY status
+  `).all(uid);
+
+  // Recent messages
+  let messages = [];
   try {
-    // Active applications by stage
-    const { rows: active } = await client.query(`
-      SELECT id, platform, company, role, url, status, applied_at,
-             data->>'match' as match, data->>'source' as source,
-             data->>'location' as location
-      FROM applications
-      WHERE user_id = ${process.env.USER_ID || 1} AND status = ANY($1)
-      ORDER BY CASE
-        WHEN status = 'offer' THEN 0
-        WHEN status = 'interview' THEN 1
-        WHEN status = 'screening' THEN 2
-        WHEN status = 'in_review' THEN 3
-        WHEN status = 'applied' THEN 4
-        WHEN status = 'contacted' THEN 5
-        WHEN status = 'discovered' THEN 6
-      END, applied_at DESC
-    `, [ACTIVE_STAGES]);
-
-    // Closed applications
-    const { rows: closed } = await client.query(`
-      SELECT id, platform, company, role, status, applied_at
-      FROM applications
-      WHERE user_id = ${process.env.USER_ID || 1} AND status = ANY($1)
-      ORDER BY applied_at DESC
-      LIMIT 20
-    `, [CLOSED_STAGES]);
-
-    // Funnel counts
-    const { rows: funnel } = await client.query(`
-      SELECT status, count(*) as count
-      FROM applications
-      WHERE user_id = ${process.env.USER_ID || 1}
-      GROUP BY status
-    `);
-
-    // Recent messages
-    const { rows: messages } = await client.query(`
+    messages = db.prepare(`
       SELECT id, channel, direction, sender, subject, status, received_at
       FROM messages
-      WHERE user_id = ${process.env.USER_ID || 1}
+      WHERE user_id = ?
       ORDER BY COALESCE(received_at, sent_at) DESC
       LIMIT 10
-    `).catch(() => ({ rows: [] }));
+    `).all(uid);
+  } catch { /* table may be empty schema-wise */ }
 
-    // Company registrations summary
-    const { rows: targets } = await client.query(`
+  // Company registrations summary
+  let targets = [];
+  try {
+    targets = db.prepare(`
       SELECT registration_status, count(*) as count
       FROM company_registrations
-      WHERE user_id = ${process.env.USER_ID || 1}
+      WHERE user_id = ?
       GROUP BY registration_status
-    `).catch(() => ({ rows: [] }));
+    `).all(uid);
+  } catch { /* ignore */ }
 
-    // Strategy
-    const { rows: strategyRows } = await client.query(`
-      SELECT data->'strategy' as strategy FROM users WHERE id = ${process.env.USER_ID || 1}
-    `).catch(() => ({ rows: [] }));
+  // Strategy
+  let strategy = null;
+  try {
+    const strategyRow = db.prepare(
+      `SELECT json_extract(data,'$.strategy') as strategy FROM users WHERE id = ?`
+    ).get(uid);
+    if (strategyRow && strategyRow.strategy) {
+      try { strategy = JSON.parse(strategyRow.strategy); } catch { strategy = strategyRow.strategy; }
+    }
+  } catch { /* ignore */ }
 
-    // User name
-    const { rows: userRows } = await client.query(`
-      SELECT name FROM users WHERE id = ${process.env.USER_ID || 1}
-    `).catch(() => ({ rows: [{ name: '' }] }));
+  // User name
+  let userName = '';
+  try {
+    const u = db.prepare(`SELECT name FROM users WHERE id = ?`).get(uid);
+    userName = u?.name || '';
+  } catch { /* ignore */ }
 
-    // Last activity
-    const { rows: lastActivity } = await client.query(`
-      SELECT max(applied_at) as last_application FROM applications WHERE user_id = ${process.env.USER_ID || 1}
-    `);
+  // Last activity
+  const lastActivity = db.prepare(
+    `SELECT max(applied_at) as last_application FROM applications WHERE user_id = ?`
+  ).get(uid);
 
-    return {
-      active,
-      closed,
-      funnel: funnel.reduce((acc, r) => { acc[r.status] = parseInt(r.count); return acc; }, {}),
-      messages,
-      targets: targets.reduce((acc, r) => { acc[r.registration_status] = parseInt(r.count); return acc; }, {}),
-      strategy: strategyRows[0]?.strategy || null,
-      userName: userRows[0]?.name || '',
-      lastApplication: lastActivity[0]?.last_application || null,
-      generatedAt: new Date().toISOString(),
-    };
-  } finally {
-    await client.end();
-  }
+  return {
+    active,
+    closed,
+    funnel: funnel.reduce((acc, r) => { acc[r.status] = parseInt(r.count); return acc; }, {}),
+    messages,
+    targets: targets.reduce((acc, r) => { acc[r.registration_status] = parseInt(r.count); return acc; }, {}),
+    strategy,
+    userName,
+    lastApplication: lastActivity?.last_application || null,
+    generatedAt: new Date().toISOString(),
+  };
 }
 
 function getDashboardHTML() {
@@ -176,13 +164,12 @@ function parseArgs() {
 }
 
 function main() {
-  loadEnv();
   const { port, open } = parseArgs();
 
   const server = http.createServer(async (req, res) => {
     if (req.url === '/api/data') {
       try {
-        const data = await fetchPipelineData();
+        const data = fetchPipelineData();
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(data));
       } catch (err) {

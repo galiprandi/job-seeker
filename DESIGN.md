@@ -17,7 +17,7 @@ This repo has no UI. It's consumed by coding agents via skills (markdown) and sc
 
 - Skills: kebab-case (`browser-automation`, `job-search`)
 - SQL tables: snake_case (`users`, `applications`)
-- JSONB keys: snake_case (`job_preferences`, `style_profile`)
+- JSON keys: snake_case (`job_preferences`, `style_profile`)
 - Doc files: UPPERCASE (`ADR.md`, `PLATFORMS.md`)
 
 ## If UI is added in the future

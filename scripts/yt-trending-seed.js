@@ -3,18 +3,8 @@
  * Adds 50+ trending tech YouTubers (ES + EN) to outreach_contacts.
  * Combined with existing 63 = 100+ YouTube contacts.
  */
-const { Pool } = require('pg');
-const fs = require('fs');
-const path = require('path');
-
-const envPath = path.join(__dirname, '..', '.env');
-const envContent = fs.readFileSync(envPath, 'utf8');
-const env = {};
-for (const line of envContent.split('\n')) {
-  const match = line.match(/^([A-Z_]+)=(.*)$/);
-  if (match) env[match[1]] = match[2].trim();
-}
-const pool = new Pool({ connectionString: env.DATABASE_URL });
+const { getDb } = require('../lib/db');
+const db = getDb();
 
 const newContacts = [
   // === Spanish-speaking YouTubers (trending 2025-2026) ===
@@ -129,24 +119,28 @@ const newContacts = [
   { name: 'Fazt', handle: 'fazttech', url: 'https://www.youtube.com/@fazttech', lang: 'es', cat: 'creator', size: 'medium', pri: 'high' },
 ];
 
-async function seed() {
+function seed() {
+  const exists = db.prepare(
+    `SELECT id FROM outreach_contacts WHERE platform = 'youtube' AND handle = ?`
+  );
+  const insert = db.prepare(
+    `INSERT INTO outreach_contacts (name, handle, platform, platform_url, language, category, audience_size, priority, status)
+     VALUES (?, ?, 'youtube', ?, ?, ?, ?, ?, 'pending')`
+  );
   let inserted = 0;
   for (const c of newContacts) {
     try {
-      const res = await pool.query(
-        `INSERT INTO outreach_contacts (name, handle, platform, platform_url, language, category, audience_size, priority, status)
-         VALUES ($1, $2, 'youtube', $3, $4, $5, $6, $7, 'pending')
-         ON CONFLICT DO NOTHING RETURNING id`,
-        [c.name, c.handle, c.url, c.lang, c.cat, c.size, c.pri]
-      );
-      if (res.rows.length > 0) inserted++;
+      if (exists.get(c.handle)) continue;
+      insert.run(c.name, c.handle, c.url, c.lang, c.cat, c.size, c.pri);
+      inserted++;
     } catch (e) {
       // duplicate, skip
     }
   }
-  const total = await pool.query("SELECT count(*) as total FROM outreach_contacts WHERE platform='youtube'");
-  console.log(`Inserted ${inserted} new YouTube contacts. Total YouTube contacts: ${total.rows[0].total}`);
-  await pool.end();
+  const total = db.prepare(
+    "SELECT count(*) as total FROM outreach_contacts WHERE platform='youtube'"
+  ).get();
+  console.log(`Inserted ${inserted} new YouTube contacts. Total YouTube contacts: ${total.total}`);
 }
 
 seed();

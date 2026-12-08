@@ -230,7 +230,7 @@ async function main() {
       snap = snapshot();
       if (snap.includes(msg.substring(0, 40))) {
         console.log('DM SENT');
-        dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW() WHERE id=${contact.id}`);
+        dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
         dmSent++;
       } else {
         // Try Enter as fallback
@@ -239,7 +239,7 @@ async function main() {
         snap = snapshot();
         if (snap.includes(msg.substring(0, 40))) {
           console.log('DM SENT (via Enter)');
-          dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW() WHERE id=${contact.id}`);
+          dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
           dmSent++;
         } else {
           console.log('SEND FAILED - could not verify');
@@ -292,14 +292,14 @@ async function main() {
         clickRef(sendBtnRef);
         sleep(2000);
         console.log('CONNECT REQUEST SENT');
-        dbWrite(`UPDATE outreach_contacts SET status='connection_sent', contacted_at=NOW() WHERE id=${contact.id}`);
+        dbWrite(`UPDATE outreach_contacts SET status='connection_sent', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
         connectSent++;
       } else {
         // Try pressing Enter
         pressKey('Enter');
         sleep(2000);
         console.log('CONNECT REQUEST (via Enter)');
-        dbWrite(`UPDATE outreach_contacts SET status='connection_sent', contacted_at=NOW() WHERE id=${contact.id}`);
+        dbWrite(`UPDATE outreach_contacts SET status='connection_sent', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
         connectSent++;
       }
     }

@@ -93,7 +93,7 @@ function extractRef(text, pattern) {
 function loadCvPathFromDB() {
   try {
     const output = execSync(
-      `node ${__dirname}/db.js "SELECT data->'profile'->>'cv_path' AS cv_path, data->'personal_info'->>'cv_pdf_path' AS cv_pdf FROM users WHERE id = ${process.env.USER_ID || 1}"`,
+      `node ${__dirname}/db.js "SELECT json_extract(data,'$.profile.cv_path') AS cv_path, json_extract(data,'$.personal_info.cv_pdf_path') AS cv_pdf FROM users WHERE id = ${process.env.USER_ID || 1}"`,
       { encoding: 'utf-8', timeout: 15000, cwd: __dirname }
     );
     const rows = JSON.parse(output);

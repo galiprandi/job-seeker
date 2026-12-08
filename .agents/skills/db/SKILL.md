@@ -1,30 +1,30 @@
 ---
 name: db
-description: Safe Postgres CLI. Reads DATABASE_URL from .env, runs SQL, prints JSON. Read-only by default.
+description: Safe SQLite CLI. Reads the local jobseeker.db file, runs SQL, prints JSON. Read-only by default.
 trigger: db
 ---
-# db — Postgres CLI for agents
+# db — SQLite CLI for agents
 
-`scripts/db.js` is the single entry point to the database. Use it instead of `psql` or inline `pg` scripts.
+`scripts/db.js` is the single entry point to the database. Use it instead of inline `node:sqlite` scripts.
 
 ## Why
 
-- Reads `DATABASE_URL` from `.env` automatically. No manual sourcing, no leaked credentials.
+- DB is a local SQLite file (`jobseeker.db` at repo root, or `$JOBSEEKER_DB`). Zero setup, zero server, works on Win/Linux/Mac with Node 26+ (`node:sqlite` built-in, no dependencies).
+- Schema auto-applies on first run (`schema.sqlite.sql`). No manual DDL needed.
 - Read-only by default. Writes require explicit `--write`. Prevents accidental destructive SQL.
 - JSON output. Easy to parse, token-efficient.
-- Portable. Works on any machine that cloned the repo and ran onboarding (no `psql` in PATH required).
-- Never prints the connection string. `--ping` shows masked `user@host/db` only.
+- `data` TEXT columns holding JSON are auto-parsed in output, so `data->'key'` reads feel like Postgres JSONB.
 
 ## Commands
 
 ```bash
 # Read (default, JSON array out)
 node scripts/db.js "SELECT * FROM users WHERE id = <user_id>"
-node scripts/db.js "SELECT data->'profile' AS profile FROM users WHERE id = <user_id>"
+node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile FROM users WHERE id = <user_id>"
 
 # Write (requires --write)
-node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, 'linkedin', 'Acme', 'Eng Manager', 'https://...', 'applied', '{}'::jsonb)" --write
-node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{linkedin_profile}', '\"https://...\"') WHERE id = <user_id>" --write
+node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, 'linkedin', 'Acme', 'Eng Manager', 'https://...', 'applied', '{}')" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.linkedin_profile', '\"https://...\"') WHERE id = <user_id>" --write
 
 # Introspection
 node scripts/db.js --tables
@@ -34,18 +34,17 @@ node scripts/db.js --ping
 
 ## Rules
 
-- **Always use this CLI** for DB access. Never write inline `pg` scripts in skills, never call `psql` directly.
-- **Read-only by default.** A statement that does not start with `SELECT/WITH/SHOW/EXPLAIN/VALUES/DESCRIBE` is refused without `--write`.
-- **Output is JSON.** SELECTs print `[{...}, ...]`. Writes print `{rowCount, command}`.
-- **Never echo `DATABASE_URL`.** If you need to confirm connectivity, use `--ping` (masked).
+- **Always use this CLI** for DB access. Never write inline `node:sqlite` scripts in skills.
+- **Read-only by default.** A statement that does not start with `SELECT/VALUES/EXPLAIN/DESCRIBE` is refused without `--write`.
+- **Output is JSON.** SELECTs print `[{...}, ...]`. Writes print `{rowCount, command, lastInsertRowid}`.
 - **Parametrize when needed** by interpolating safely into the SQL string. This CLI has no parameter binding for CLI args; for user-supplied strings, escape single quotes (`'` -> `''`).
-- **JSONB access:** use `data->'key'` (jsonb) or `data->>'key'` (text). Use `jsonb_set` for updates.
+- **JSON access (SQLite dialect):** `json_extract(data,'$.key')` for reads, `json_set(data,'$.key', value)` for updates. Timestamps: `strftime('%Y-%m-%dT%H:%M:%fZ','now')`. Case-insensitive match: `LIKE` (SQLite LIKE is ASCII case-insensitive). Params in scripts using `lib/db.js` directly: `?` not `$1`.
 
 ## Schema reference
 
-Tables live in `public`. Discover with `--tables` and `--schema <table>`. Known tables:
+Tables are created by `schema.sqlite.sql` (auto-applied). Discover with `--tables` and `--schema <table>`. Known tables:
 
-- `users` — single row (repo owner). `data` JSONB holds `profile`, `job_preferences`, `style_profile`, `platforms`, `linkedin_profile`.
+- `users` — single row (repo owner). `data` TEXT holds `profile`, `job_preferences`, `style_profile`, `platforms`, `linkedin_profile`.
 - `applications` — `user_id, platform, company, role, url, status, applied_at, data`.
 - `messages` — recruiter / contact messages.
 
@@ -78,7 +77,7 @@ Closed stages (shown with `--closed`):
 - `withdrawn` = user withdrew
 - `skipped` = decided not to apply / not a fit
 
-**`data` JSONB:** include `source`, `match` (high/medium/low), `location`, `tech` array, `stage_history` array (audit trail of status changes), and any relevant metadata.
+**`data` TEXT:** include `source`, `match` (high/medium/low), `location`, `tech` array, `stage_history` array (audit trail of status changes), and any relevant metadata.
 
 ## Helper library
 
@@ -116,5 +115,5 @@ const emails = gotoAndEvalJSON(
 
 ## Dependencies
 
-- Depends on `onboarding` (`.env` + DB must exist).
+- Depends on `onboarding` (DB file must exist; it is auto-created on first `db.js` run).
 - Consumed by every flow that reads or writes DB: `profile`, `apply`, `news`, `daily`.

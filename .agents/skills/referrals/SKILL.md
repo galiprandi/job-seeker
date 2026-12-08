@@ -16,13 +16,13 @@ The user says `referrals` or launches warm sourcing for a target company/role. A
 ### 0. Pre-flight
 
 - [ ] Verify active browser session (see AGENTS.md "Browser session"): `node .agents/skills/browser-automation/scripts/browser.js open <url> --headed` (Gold Rule 5) if session closed
-- [ ] Load profile, university background, past companies, and job preferences from Postgres DB:
+- [ ] Load profile, university background, past companies, and job preferences from the DB:
   ```bash
-  node scripts/db.js "SELECT data->'profile' AS profile, data->'job_preferences' AS prefs, data->'style_profile' AS style FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.job_preferences') AS prefs, json_extract(data,'$.style_profile') AS style FROM users WHERE id = <user_id>"
   ```
 - [ ] Load strategy (see AGENTS.md "Strategy levels"):
   ```bash
-  node scripts/db.js "SELECT data->'strategy' AS strategy FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.strategy') AS strategy FROM users WHERE id = <user_id>"
   ```
   Respect: `cold_outreach` (gates the recruiter-outreach branch in step 3). If `referrals` is not in `sources_active`, the flow should not run standalone — when invoked as step 0 of `apply`/`targets`, those flows handle the gate.
 - [ ] Load active preferences (see `memory` skill):
@@ -55,7 +55,7 @@ If an internal contact, alumni, or ex-colleague is found:
    - Tone: polite, non-demanding, asking for team insights or guidance on applying.
 3. **Stage the draft in DB:**
    ```bash
-   node scripts/db.js "INSERT INTO messages (user_id, channel, direction, sender, subject, body, draft, status, received_at, data) VALUES (<user_id>, 'linkedin', 'outbound', '<contact_name>', 'Solicitud de referido / consulta sobre equipo', '', '<draft_text>', 'draft', NOW(), '{\"category\": \"referral_request\", \"company\": \"<Company>\", \"vanity\": \"<vanity>\"}'::jsonb)" --write
+   node scripts/db.js "INSERT INTO messages (user_id, channel, direction, sender, subject, body, draft, status, received_at, data) VALUES (<user_id>, 'linkedin', 'outbound', '<contact_name>', 'Solicitud de referido / consulta sobre equipo', '', '<draft_text>', 'draft', strftime('%Y-%m-%dT%H:%M:%fZ','now'), '{\"category\": \"referral_request\", \"company\": \"<Company>\", \"vanity\": \"<vanity>\"}')" --write
    ```
 4. **Register or update pipeline card** in stage `discovered`:
    ```bash

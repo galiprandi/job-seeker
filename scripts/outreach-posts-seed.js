@@ -3,24 +3,15 @@
  * Seeds outreach_posts with draft posts for each platform.
  * Run: node scripts/outreach-posts-seed.js
  */
-const { Pool } = require('pg');
 const fs = require('fs');
 const path = require('path');
+const { getDb } = require('../lib/db');
 const { getSocial } = require('./social');
 const social = getSocial();
 const GITHUB_URL = social.github_repo_url || 'https://github.com/<your-username>/<your-repo>';
 const DOCS_URL = social.docs_url || 'https://<your-username>.github.io/<your-repo>/';
 
-// Manual .env parsing (no dotenv dependency, same as db.js)
-const envPath = path.join(__dirname, '..', '.env');
-const envContent = fs.readFileSync(envPath, 'utf8');
-const env = {};
-for (const line of envContent.split('\n')) {
-  const match = line.match(/^([A-Z_]+)=(.*)$/);
-  if (match) env[match[1]] = match[2].trim();
-}
-
-const pool = new Pool({ connectionString: env.DATABASE_URL });
+const db = getDb();
 
 const posts = [
   {
@@ -34,14 +25,14 @@ It's called Job Seeker. It's not another job board. It's a set of skills that an
 Here's what it does:
 - Reads your CV and learns your preferences (Must-haves, Nice-to-haves)
 - Searches LinkedIn with your filters
-- Fills Easy Apply forms with your data from a Postgres DB
+- Fills Easy Apply forms with your data from a SQLite database
 - Tracks every application in a kanban pipeline
 - Drafts replies to recruiters in your writing style
 - Opens a dashboard so you can review everything
 
 The average job seeker spends 5-8 hours per week on repetitive applications. This cuts it to minutes.
 
-Your personal data never touches the repo. Everything lives in your own Neon Postgres DB. Clone it, run onboarding, and the agent handles the rest.
+Your personal data never touches the repo. Everything lives in your own local SQLite database. Clone it, run onboarding, and the agent handles the rest.
 
 It's MIT licensed and works with any agent that reads markdown skills.
 
@@ -64,14 +55,14 @@ Se llama Job Seeker. No es otro portal de empleos. Son skills que cualquier codi
 Que hace:
 - Lee tu CV y aprende tus preferencias (Must-haves, Nice-to-haves)
 - Busca en LinkedIn con tus filtros
-- Llena formularios de Easy Apply con tus datos desde una DB Postgres
+- Llena formularios de Easy Apply con tus datos desde una base de datos SQLite
 - Trackea cada postulacion en un kanban pipeline
 - Redacta respuestas a reclutadores en tu estilo
 - Abre un dashboard para que revises todo
 
 El promedio de alguien buscando trabajo gasta 5-8 horas por semana en aplicaciones repetitivas. Esto lo reduce a minutos.
 
-Tus datos personales nunca tocan el repo. Todo vive en tu propia DB de Neon Postgres. Clonas, corres onboarding, y el agente maneja el resto.
+Tus datos personales nunca tocan el repo. Todo vive en tu propia base de datos SQLite local. Clonas, corres onboarding, y el agente maneja el resto.
 
 Es MIT y funciona con cualquier agente que lea skills en markdown.
 
@@ -92,14 +83,14 @@ Si estas buscando trabajo o conoces a alguien que si, dale una estrella. Ayuda a
 **What it does:**
 - Reads your CV and extracts a structured profile with Must/Strong/Nice preference weights
 - Searches LinkedIn with your filters (role, location, modality, salary, AI focus, etc.)
-- Applies via Easy Apply automatically, filling forms with your data from a Postgres DB
+- Applies via Easy Apply automatically, filling forms with your data from a SQLite database
 - Tracks every application in a kanban pipeline (discovered -> applied -> interviewing -> hired)
 - Drafts replies to recruiters in your writing style (you approve before sending)
 - Runs a daily routine: check for updates, clean inbox, apply if no recent activity
 - Opens a local web dashboard with funnel charts, KPIs, and target company tracking
 
 **How it works:**
-It's not an agent itself. It's markdown skills + Node.js scripts that your coding agent reads and executes. Your agent (Devin, Claude, Cursor, etc.) loads the skills, uses a agent-browser wrapper for browser automation, and stores everything in a Postgres DB (Neon recommended for portability).
+It's not an agent itself. It's markdown skills + Node.js scripts that your coding agent reads and executes. Your agent (Devin, Claude, Cursor, etc.) loads the skills, uses a agent-browser wrapper for browser automation, and stores everything in a local SQLite database file.
 
 **Key design decisions:**
 - Candidate-agnostic: no personal data in the repo, everything in your DB
@@ -108,7 +99,7 @@ It's not an agent itself. It's markdown skills + Node.js scripts that your codin
 - 9 flows: onboarding, profile, strategy, radar, targets, news, apply, daily, memory
 - 35 platform catalog for sourcing
 
-**Stack:** Node.js 22+, agent-browser, PostgreSQL (Neon), Vitest for tests
+**Stack:** Node.js 26+, agent-browser, SQLite (node:sqlite), Vitest for tests
 
 Repo: ${GITHUB_URL}
 Docs: ${DOCS_URL}
@@ -123,7 +114,7 @@ MIT licensed. Would love feedback, especially on the skill format and browser wr
     title: 'Open source: AI agent skills that automate your job search (LinkedIn Easy Apply, tracking, recruiter replies)',
     body: `I open sourced Job Seeker, a set of skills that any coding agent (Devin, Claude, Cursor, opencode) consumes to automate job searching.
 
-It's not a SaaS or a job board. It's markdown skills + Node.js scripts that your agent reads and executes. Your agent does the browser automation via agent-browser, stores data in Postgres, and you approve what matters.
+It's not a SaaS or a job board. It's markdown skills + Node.js scripts that your agent reads and executes. Your agent does the browser automation via agent-browser, stores data in SQLite, and you approve what matters.
 
 **Flows:**
 - onboarding: browser setup, Gmail + LinkedIn login, DB creation
@@ -153,14 +144,14 @@ MIT licensed. Feedback welcome.`,
 It's a set of skills that your coding agent (Devin, Claude, Cursor, opencode) reads to automate your job search:
 
 - Searches LinkedIn with your Must-have filters
-- Fills Easy Apply forms automatically (data from your Postgres DB, no guessing)
+- Fills Easy Apply forms automatically (data from your SQLite database, no guessing)
 - Tracks every application in a kanban pipeline
 - Drafts replies to recruiters in your writing style
 - Runs a daily routine to check for updates and apply if needed
 
 You stay in control. The agent does the repetitive work, you approve what matters.
 
-Your personal data lives in your own Neon Postgres DB, not in the repo. Clone it, run onboarding, and you're set.
+Your personal data lives in your own local SQLite database, not in the repo. Clone it, run onboarding, and you're set.
 
 Repo: ${GITHUB_URL}
 Docs: ${DOCS_URL}
@@ -176,12 +167,12 @@ MIT licensed. Would appreciate a star if it's useful.`,
 
 I open sourced Job Seeker, a set of markdown skills and Node.js scripts that any coding agent (Devin, Claude, Cursor, opencode) can consume to automate the job search pipeline.
 
-The idea: instead of building yet another job board or SaaS, give your existing coding agent the skills to do what a human job seeker does, but faster. The agent reads your CV, learns your preferences, searches LinkedIn, fills Easy Apply forms, tracks applications in Postgres, and drafts replies to recruiters in your writing style.
+The idea: instead of building yet another job board or SaaS, give your existing coding agent the skills to do what a human job seeker does, but faster. The agent reads your CV, learns your preferences, searches LinkedIn, fills Easy Apply forms, tracks applications in SQLite, and drafts replies to recruiters in your writing style.
 
 Key design decisions:
 
 1. Skills as markdown, not code. Any agent that reads markdown can use them. No vendor lock-in.
-2. Candidate-agnostic repo. No personal data in any tracked file. Everything lives in the user's own Neon Postgres DB. Clone, run onboarding, done.
+2. Candidate-agnostic repo. No personal data in any tracked file. Everything lives in the user's own local SQLite database. Clone, run onboarding, done.
 3. Browser isolation via agent-browser wrapper. Dedicated Chrome profile, headless by default, headed only for manual login and 2FA. The agent never handles credentials.
 4. Strategy levels (passive/selective/active/aggressive) that control batch sizes, frequency, match thresholds, and which Must-haves to relax. The user picks a level and all flows respect it.
 5. Anti-LLM message drafting. Recruiter replies pass a checklist: no em-dashes, no bullet points in DMs, conversational tone, max 2 short paragraphs, mimic the user's style profile from DB.
@@ -189,7 +180,7 @@ Key design decisions:
 
 9 flows: onboarding, profile, strategy, radar (passive alerts), targets (direct to company career sites), news (inbox review + drafts), apply (LinkedIn Easy Apply), daily (routine), memory (autonomous preference detection).
 
-Stack: Node.js 22+, agent-browser, PostgreSQL (Neon), Vitest.
+Stack: Node.js 26+, agent-browser, SQLite (node:sqlite), Vitest.
 
 Repo: ${GITHUB_URL}
 Docs: ${DOCS_URL}
@@ -217,7 +208,7 @@ The average tech job seeker spends 5-8 hours per week on:
 
 ## The solution: skills, not code
 
-I built Job Seeker, an open source set of markdown skills that any coding agent (Devin, Claude, Cursor, opencode) can consume. Your agent reads the skills, uses a agent-browser wrapper for browser automation, and stores everything in a Postgres database.
+I built Job Seeker, an open source set of markdown skills that any coding agent (Devin, Claude, Cursor, opencode) can consume. Your agent reads the skills, uses a agent-browser wrapper for browser automation, and stores everything in a SQLite database.
 
 It's not an agent. It's the instructions and scripts that make your agent a job search assistant.
 
@@ -250,7 +241,7 @@ You: "apply to 5 jobs"
 
 **1. Skills as markdown.** Any agent that reads markdown can use them. No vendor lock-in, no API keys, no SaaS dependency.
 
-**2. Candidate-agnostic repo.** No personal data in any tracked file. Everything lives in your own Neon Postgres DB. Clone, run onboarding, done.
+**2. Candidate-agnostic repo.** No personal data in any tracked file. Everything lives in your own local SQLite database. Clone, run onboarding, done.
 
 **3. Browser isolation.** Dedicated Chrome profile via agent-browser wrapper. Headless by default, headed only for manual login and 2FA. The agent never handles credentials.
 
@@ -268,7 +259,7 @@ cd job-seeker
 npm install
 \`\`\`
 
-Create a \`.env\` with your Neon Postgres connection string, then tell your coding agent: "run the onboarding skill."
+Tell your coding agent: "run the onboarding skill." The database is created automatically.
 
 After onboarding: "apply to 5 jobs" or "check for updates."
 
@@ -296,11 +287,11 @@ Not a SaaS. Not a Chrome extension. Skills your agent reads and executes.
 3/ What it does:
 - Reads your CV, learns your preferences
 - Searches LinkedIn with your Must-have filters
-- Fills Easy Apply forms with data from your Postgres DB
+- Fills Easy Apply forms with data from your SQLite database
 - Tracks every application in a kanban pipeline
 - Drafts recruiter replies in your writing style
 
-4/ Your personal data never touches the repo. Everything lives in your own Neon Postgres DB. Clone, run onboarding, done.
+4/ Your personal data never touches the repo. Everything lives in your own local SQLite database. Clone, run onboarding, done.
 
 Candidate-agnostic by design.
 
@@ -313,7 +304,7 @@ Strategy levels: passive, selective, active, aggressive. Pick one and all flows 
 
 7/ Anti-LLM message drafting. Recruiter replies pass a checklist: no em-dashes, no bullets in DMs, conversational tone, max 2 paragraphs, mimic your style from DB.
 
-8/ Stack: Node.js 22+, agent-browser, PostgreSQL (Neon), Vitest
+8/ Stack: Node.js 26+, agent-browser, SQLite (node:sqlite), Vitest
 
 MIT licensed. Works with any agent that reads markdown.
 
@@ -338,11 +329,11 @@ No es un SaaS. No es una extension. Son skills que tu agente lee y ejecuta.
 3/ Que hace:
 - Lee tu CV, aprende tus preferencias
 - Busca en LinkedIn con tus filtros Must-have
-- Llena formularios Easy Apply con datos de tu DB Postgres
+- Llena formularios Easy Apply con datos de tu base de datos SQLite
 - Trackea cada postulacion en un kanban
 - Redacta respuestas a reclutadores en tu estilo
 
-4/ Tus datos personales nunca tocan el repo. Todo vive en tu propia DB de Neon Postgres. Clonas, corres onboarding, listo.
+4/ Tus datos personales nunca tocan el repo. Todo vive en tu propia base de datos SQLite local. Clonas, corres onboarding, listo.
 
 Candidate-agnostic by design.
 
@@ -355,7 +346,7 @@ Niveles de estrategia: passive, selective, active, aggressive. Elegis uno y todo
 
 7/ Anti-LLM en mensajes. Las respuestas a reclutadores pasan un checklist: sin em-dashes, sin bullets en DMs, tono conversacional, max 2 parrafos, imita tu estilo desde la DB.
 
-8/ Stack: Node.js 22+, agent-browser, PostgreSQL (Neon), Vitest
+8/ Stack: Node.js 26+, agent-browser, SQLite (node:sqlite), Vitest
 
 MIT. Funciona con cualquier agente que lea markdown.
 
@@ -367,24 +358,26 @@ Si te sirve, dale una estrella.`,
   },
 ];
 
-async function seed() {
+function seed() {
+  const exists = db.prepare(
+    'SELECT id FROM outreach_posts WHERE platform = ? AND post_type = ?'
+  );
+  const insert = db.prepare(
+    `INSERT INTO outreach_posts (platform, post_type, title, body, status)
+     VALUES (?, ?, ?, ?, ?)`
+  );
   let inserted = 0;
   for (const p of posts) {
     try {
-      const res = await pool.query(
-        `INSERT INTO outreach_posts (platform, post_type, title, body, status)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT DO NOTHING RETURNING id`,
-        [p.platform, p.post_type, p.title, p.body, p.status]
-      );
-      if (res.rows.length > 0) inserted++;
+      if (exists.get(p.platform, p.post_type)) continue;
+      insert.run(p.platform, p.post_type, p.title, p.body, p.status);
+      inserted++;
     } catch (e) {
       console.error(`Error inserting ${p.platform}/${p.post_type}: ${e.message}`);
     }
   }
-  const total = await pool.query('SELECT count(*) as total FROM outreach_posts');
-  console.log(`Inserted ${inserted} posts. Total in DB: ${total.rows[0].total}`);
-  await pool.end();
+  const total = db.prepare('SELECT count(*) as total FROM outreach_posts').get();
+  console.log(`Inserted ${inserted} posts. Total in DB: ${total.total}`);
 }
 
 seed();

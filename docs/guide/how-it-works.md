@@ -33,7 +33,7 @@ onboarding -> profile -> strategy
 
 ## Data flow
 
-All candidate-specific data lives in Postgres (JSONB for semi-structured data). The repo contains zero personal data. When a script needs your name, email, CV path, or form answers, it reads from the DB at runtime. If a key is missing, the agent stops and asks you.
+All candidate-specific data lives in a local SQLite database (`jobseeker.db`; `data` columns hold JSON for semi-structured data). The repo contains zero personal data. When a script needs your name, email, CV path, or form answers, it reads from the DB at runtime. If a key is missing, the agent stops and asks you.
 
 ## Browser automation
 

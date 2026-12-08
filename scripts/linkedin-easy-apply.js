@@ -145,7 +145,7 @@ function extractRef(text, pattern) {
 
 function loadUserData() {
   const userId = parseInt(process.env.USER_ID || '1', 10);
-  const row = dbQuery(`SELECT data->'profile' AS profile, data->'personal_info' AS personal, data->'job_preferences' AS prefs, data->'form_answers' AS form_answers FROM users WHERE id = ${userId}`)[0];
+  const row = dbQuery(`SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.personal_info') AS personal, json_extract(data,'$.job_preferences') AS prefs, json_extract(data,'$.form_answers') AS form_answers FROM users WHERE id = ${userId}`)[0];
   return {
     profile: row?.profile || {},
     personal: row?.personal || {},
@@ -1223,7 +1223,7 @@ function main() {
           const safeCompany = job.company.replace(/'/g, "''");
           const safeRole = job.role.replace(/'/g, "''");
           const safeUrl = job.url.replace(/'/g, "''");
-          dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '${safeCompany}', '${safeRole}', '${safeUrl}', 'applied', NOW(), '{"source": "linkedin_easy_apply", "match": "direct_url"}')`);
+          dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '${safeCompany}', '${safeRole}', '${safeUrl}', 'applied', strftime('%Y-%m-%dT%H:%M:%fZ','now'), '{"source": "linkedin_easy_apply", "match": "direct_url"}')`);
         } else {
           console.log(`FAILED: ${result.error || result.status}`);
         }
@@ -1386,7 +1386,7 @@ function main() {
         const safeCompany = job.company.replace(/'/g, "''");
         const safeRole = job.role.replace(/'/g, "''");
         const safeUrl = (job.url || '').replace(/'/g, "''");
-        dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '${safeCompany}', '${safeRole}', '${safeUrl}', 'applied', NOW(), '{"source": "linkedin_easy_apply", "match": "title_pass"}')`);
+        dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '${safeCompany}', '${safeRole}', '${safeUrl}', 'applied', strftime('%Y-%m-%dT%H:%M:%fZ','now'), '{"source": "linkedin_easy_apply", "match": "title_pass"}')`);
         break;
       case 'captcha':
         console.log('CAPTCHA - STOPPING');

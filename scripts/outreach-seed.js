@@ -16,9 +16,9 @@
  * Platforms: twitch, youtube, twitter, linkedin, github, reddit, hn, dev.to, producthunt
  * Categories: streamer, creator, company, community, podcast, newsletter, oss, ai-builder
  */
-const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { getDb } = require('../lib/db');
 
 const args = process.argv.slice(2);
 const fileIdx = args.indexOf('--file');
@@ -37,21 +37,21 @@ if (!Array.isArray(contacts) || contacts.length === 0) {
   process.exit(1);
 }
 
-function escapeSql(str) {
-  if (!str) return 'NULL';
-  return `'${String(str).replace(/'/g, "''")}'`;
-}
-
 function seed() {
+  const db = getDb();
+  const exists = db.prepare(
+    'SELECT id FROM outreach_contacts WHERE platform = ? AND handle = ?'
+  );
+  const insert = db.prepare(
+    `INSERT INTO outreach_contacts (name, handle, platform, platform_url, language, category, audience_size, priority, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`
+  );
   let inserted = 0;
   for (const c of contacts) {
-    const sql = `INSERT INTO outreach_contacts (name, handle, platform, platform_url, language, category, audience_size, priority, status)
-                 VALUES (${escapeSql(c.name)}, ${escapeSql(c.handle)}, ${escapeSql(c.platform)}, ${escapeSql(c.platform_url)}, ${escapeSql(c.language)}, ${escapeSql(c.category)}, ${escapeSql(c.audience_size)}, ${escapeSql(c.priority)}, 'pending')
-                 ON CONFLICT DO NOTHING RETURNING id`;
     try {
-      const result = execSync(`node scripts/db.js --write "${sql.replace(/"/g, '\\"')}"`, { encoding: 'utf8', cwd: __dirname + '/..' });
-      const parsed = JSON.parse(result);
-      if (parsed.length > 0) inserted++;
+      if (exists.get(c.platform, c.handle)) continue;
+      insert.run(c.name, c.handle, c.platform, c.platform_url, c.language, c.category, c.audience_size, c.priority);
+      inserted++;
     } catch (e) {
       // duplicate or error, skip
     }

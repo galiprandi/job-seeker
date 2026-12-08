@@ -1,63 +1,59 @@
 #!/usr/bin/env node
 /**
- * db.js — Safe Postgres CLI for agents.
+ * db.js — Safe SQLite CLI for agents (Node 26+, node:sqlite built-in).
  *
- * Reads DATABASE_URL from .env (repo root), runs SQL, prints JSON.
- * Read-only by default. Writes require --write.
+ * DB file: $JOBSEEKER_DB or <repo>/jobseeker.db (auto-created + schema applied).
+ * Runs SQL, prints JSON. Read-only by default. Writes require --write.
  *
  * Usage:
  *   node scripts/db.js "<sql>"            # SELECT -> JSON array
  *   node scripts/db.js "<sql>" --write    # INSERT/UPDATE/DELETE/DDL
  *   node scripts/db.js --tables           # list tables
  *   node scripts/db.js --schema <table>   # describe a table
- *   node scripts/db.js --ping             # check connection (masked)
+ *   node scripts/db.js --ping             # check DB (path + sqlite version)
  *
- * Never prints the connection string. Only shows masked host/db.
+ * Dialect: SQLite. JSONB columns are TEXT — rows auto-parse `data` back to
+ * objects so consumers see the same shape Postgres JSONB returned.
+ *   json_extract(data,'$.key')      -> json_extract(data,'$.key')
+ *   json_extract(data,'$.key')     -> json_extract(data,'$.key')
+ *   jsonb_set(d,p,v) -> json_set(d,p,v)
+ *   NOW()            -> strftime('%Y-%m-%dT%H:%M:%fZ','now')
+ *   ILIKE            -> LIKE (ASCII case-insensitive in SQLite)
+ *   $1 params        -> ? params (in scripts using the driver directly)
  */
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
-const { Client } = require('pg');
+const { DatabaseSync } = require('node:sqlite');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const ENV_PATH = path.join(REPO_ROOT, '.env');
+const SCHEMA_PATH = path.join(REPO_ROOT, 'schema.sqlite.sql');
+const DB_PATH = process.env.JOBSEEKER_DB || path.join(REPO_ROOT, 'jobseeker.db');
 
-// --- .env parsing (manual, no dotenv dependency) ---
-function loadEnv(envPath) {
-  if (!fs.existsSync(envPath)) {
-    fail(`No .env found at ${envPath}. Run the onboarding skill first.`);
-  }
-  const raw = fs.readFileSync(envPath, 'utf8');
-  const out = {};
-  for (const line of raw.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    let val = trimmed.slice(eq + 1).trim();
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
+function parseJsonCols(rows) {
+  return rows.map((row) => {
+    for (const col of Object.keys(row)) {
+      const v = row[col];
+      if (typeof v === 'string' && v.length > 1 && (v[0] === '{' || v[0] === '[')) {
+        try { row[col] = JSON.parse(v); } catch { /* keep raw */ }
+      }
     }
-    out[key] = val;
-  }
-  return out;
-}
-
-function maskConn(url) {
-  // postgresql://user:pass@host:port/db?... -> user@host/db (no creds)
-  try {
-    const u = new URL(url);
-    return `${u.username}@${u.host}${u.pathname}`;
-  } catch {
-    return '<invalid connection string>';
-  }
+    return row;
+  });
 }
 
 function fail(msg, code = 1) {
   console.error(`[db] ${msg}`);
   process.exit(code);
+}
+
+function openDb() {
+  const db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  if (!fs.existsSync(SCHEMA_PATH)) fail(`schema not found at ${SCHEMA_PATH}`);
+  db.exec(fs.readFileSync(SCHEMA_PATH, 'utf8'));
+  return db;
 }
 
 // --- arg parsing ---
@@ -71,9 +67,8 @@ const flags = {
 };
 const positional = args.filter((a) => !a.startsWith('-'));
 
-// WITH is excluded: CTEs can contain writes. EXPLAIN ANALYZE executes the
-// statement, so it's excluded too. Legit read-only WITH queries still run
-// with --write (the flag is a gate, not a block).
+// WITH excluded: CTEs can contain writes. EXPLAIN ANALYZE executes the
+// statement. Legit read-only WITH queries still run with --write.
 const READ_ONLY_RE = /^\s*(select|show|explain(?!.*\banalyze\b)|values|describe)\b/i;
 
 function usage() {
@@ -82,60 +77,42 @@ function usage() {
   node scripts/db.js "<sql>" --write     Run a write (INSERT/UPDATE/DELETE/DDL)
   node scripts/db.js --tables            List tables
   node scripts/db.js --schema <table>    Describe a table
-  node scripts/db.js --ping              Check connection (masked)
+  node scripts/db.js --ping              Check DB (path + sqlite version)
   node scripts/db.js -h|--help           This help`);
 }
 
-async function main() {
+function main() {
   if (flags.help) {
     usage();
     return;
   }
 
-  const env = loadEnv(ENV_PATH);
-  if (!env.DATABASE_URL) fail('DATABASE_URL is not set in .env');
-  // Normalize sslmode=require -> verify-full: pg already treats them as aliases
-  // (same security), this just silences the deprecation warning without touching .env.
-  const connStr = env.DATABASE_URL.replace(/sslmode=(require|prefer|verify-ca)\b/i, 'sslmode=verify-full');
-
-  const client = new Client({ connectionString: connStr });
-
+  let db;
   try {
-    await client.connect();
+    db = openDb();
   } catch (e) {
-    fail(`Connection failed: ${e.message}`);
+    fail(`Cannot open DB at ${DB_PATH}: ${e.message}`);
   }
 
   // --ping
   if (flags.ping) {
-    try {
-      const r = await client.query('SELECT current_database() AS db, current_user AS user, version() AS version');
-      const v = r.rows[0];
-      console.log(JSON.stringify({
-        ok: true,
-        connection: maskConn(connStr),
-        database: v.db,
-        user: v.user,
-        version: v.version.split(' ').slice(0, 2).join(' '),
-      }, null, 2));
-    } finally {
-      await client.end();
-    }
+    const v = db.prepare('SELECT sqlite_version() AS v').get();
+    console.log(JSON.stringify({
+      ok: true,
+      database: DB_PATH,
+      engine: `sqlite ${v.v}`,
+    }, null, 2));
+    db.close();
     return;
   }
 
   // --tables
   if (flags.tables) {
-    try {
-      const r = await client.query(`
-        SELECT table_name
-        FROM information_schema.tables
-        WHERE table_schema = 'public'
-        ORDER BY table_name`);
-      console.log(JSON.stringify(r.rows.map((x) => x.table_name), null, 2));
-    } finally {
-      await client.end();
-    }
+    const rows = db.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    ).all();
+    console.log(JSON.stringify(rows.map((x) => x.name), null, 2));
+    db.close();
     return;
   }
 
@@ -143,16 +120,14 @@ async function main() {
   if (flags.schema) {
     const table = positional[0];
     if (!table) fail('--schema requires a table name');
-    try {
-      const cols = await client.query(`
-        SELECT column_name, data_type, is_nullable, column_default
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = $1
-        ORDER BY ordinal_position`, [table]);
-      console.log(JSON.stringify(cols.rows, null, 2));
-    } finally {
-      await client.end();
-    }
+    const cols = db.prepare(`PRAGMA table_info(${JSON.stringify(table)})`).all();
+    console.log(JSON.stringify(cols.map((c) => ({
+      column_name: c.name,
+      data_type: c.type,
+      is_nullable: c.notnull ? 'NO' : 'YES',
+      column_default: c.dflt_value,
+    })), null, 2));
+    db.close();
     return;
   }
 
@@ -160,7 +135,7 @@ async function main() {
   const sql = positional[0];
   if (!sql) {
     usage();
-    await client.end();
+    db.close();
     return;
   }
 
@@ -173,22 +148,28 @@ async function main() {
     fail('Refusing to run a write without --write. Add --write to confirm.');
   }
   if (isReadOnly && flags.write) {
-    // harmless but explicit warn
     console.error('[db] note: --write passed for a read-only statement (ignored)');
   }
 
   try {
-    const r = await client.query(sql);
-    if (r.command === 'SELECT') {
-      console.log(JSON.stringify(r.rows, null, 2));
+    const stmt = db.prepare(normalized);
+    const isSelect = isReadOnly;
+    if (isSelect) {
+      const rows = stmt.all();
+      console.log(JSON.stringify(parseJsonCols(rows), null, 2));
     } else {
-      console.log(JSON.stringify({ rowCount: r.rowCount, command: r.command }, null, 2));
+      const info = stmt.run();
+      console.log(JSON.stringify({
+        rowCount: info.changes,
+        command: normalized.trim().split(/\s+/)[0].toUpperCase(),
+        lastInsertRowid: info.lastInsertRowid,
+      }, null, 2));
     }
   } catch (e) {
     fail(`Query failed: ${e.message}`);
   } finally {
-    await client.end();
+    db.close();
   }
 }
 
-main().catch((e) => fail(`Unexpected: ${e.message}`));
+main();

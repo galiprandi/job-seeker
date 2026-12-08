@@ -6,7 +6,7 @@ The system has 9 flows plus 1 cross-cutting behavior and 1 dashboard. Each flow 
 
 | Flow | Trigger | What it does |
 |---|---|---|
-| Onboarding | `onboarding` | Bootstrap: browser with dedicated profile, Gmail + LinkedIn login, Neon DB, user data |
+| Onboarding | `onboarding` | Bootstrap: browser with dedicated profile, Gmail + LinkedIn login, local SQLite DB, user data |
 | Profile | `profile` | Profiling: CV + questionnaire (30 preferences with weights) + voice/style + platform selection |
 | Strategy | `strategy` | Configure job search aggressiveness level. All flows respect it |
 | Radar | `radar` | Passive sourcing: register on job boards, configure alerts, Gmail filter to Job Alerts folder |

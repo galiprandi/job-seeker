@@ -13,7 +13,7 @@ trigger: profile
   ```
 - [ ] Load existing profile if present:
   ```bash
-  node scripts/db.js "SELECT data->'profile' AS profile, data->'job_preferences' AS job_preferences, data->'style_profile' AS style_profile FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.job_preferences') AS job_preferences, json_extract(data,'$.style_profile') AS style_profile FROM users WHERE id = <user_id>"
   ```
 - [ ] If profile exists, validate changes before overwriting
 
@@ -56,9 +56,9 @@ From the CV data, infer:
 | Sector or functional area | `sector` | Step 2 gap questions, platform tiering |
 | Languages and publications/conferences | `visibility_level` | Outreach tone, referral strategy |
 
-Save to `users.data.profile` as JSONB, including the inferred fields:
+Save to `users.data.profile` as TEXT, including the inferred fields:
 ```bash
-node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{profile}', '<json>'::jsonb) WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.profile', '<json>') WHERE id = <user_id>" --write
 ```
 
 The inferred profile is preliminary. Step 2 confirms or corrects it.
@@ -112,9 +112,9 @@ Each answer must have a weight: **Must** (non-negotiable), **Strong** (strong pr
 4. If the topic only applies to certain career stages (management questions) → skip if not applicable
 5. Present questions in blocks of 4, multi-select where applicable
 
-Save to `users.data.job_preferences` as JSONB with weights:
+Save to `users.data.job_preferences` as TEXT with weights:
 ```bash
-node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{job_preferences}', '<json>'::jsonb) WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.job_preferences', '<json>') WHERE id = <user_id>" --write
 ```
 
 ## Step 3: Current situation and expectations
@@ -139,7 +139,7 @@ Ask the user directly. These are not inferable from a CV.
 
 Save to `users.data`:
 ```bash
-node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{availability}', '{\"preferred_hours\":\"<start>-<end> AR\",\"timezone\":\"<tz>\",\"blocked\":{\"<day>\":\"<start>-<end> (<reason>)\"}}') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.availability', '{\"preferred_hours\":\"<start>-<end> AR\",\"timezone\":\"<tz>\",\"blocked\":{\"<day>\":\"<start>-<end> (<reason>)\"}}') WHERE id = <user_id>" --write
 ```
 
 The `news` flow uses this to filter available slots from scheduling links without asking the user each time.
@@ -210,7 +210,7 @@ Ask the user:
 - [ ] Emojis in professional messages? (yes, no, only in personal)
 
 ### Validation
-- [ ] Save inference + preferences to `users.data.style_profile` as JSONB
+- [ ] Save inference + preferences to `users.data.style_profile` as TEXT
 - [ ] Show 3 messages drafted with the style to the user for validation
 - [ ] If user corrects → update style_profile
 
@@ -219,7 +219,7 @@ Ask the user:
 - [ ] Consult `PLATFORMS.md`
 - [ ] Cross-reference user profile vs role types/industries/seniority of each platform
 - [ ] Assign Tier 1/2/3 to platforms based on fit
-- [ ] Save to `users.data.platforms` as JSONB
+- [ ] Save to `users.data.platforms` as TEXT
 - [ ] Don't ask the user. This is the output of analysis
 
 ## Rules
@@ -230,10 +230,10 @@ Ask the user:
 - **No hardcoded deal-breakers.** The deal-breakers list starts empty. Each user adds their own. Never pre-load role levels (junior, senior, etc.) as system deal-breakers
 - **Sector-agnostic.** The profile flow works for any field (software, design, marketing, finance, operations, etc.). Never assume dev-specific concepts (tech stack, RAG, agents, IC) as universal. Adapt terminology to the user's field
 - **All DB access via `scripts/db.js`** (see `db` skill). Read-only by default, `--write` for saves
-- Persist everything to `users.data` as JSONB via `jsonb_set`:
+- Persist everything to `users.data` as JSON via `json_set`:
   ```bash
-  node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{profile}', '<json>'::jsonb) WHERE id = <user_id>" --write
-  node scripts/db.js "SELECT data->'profile' AS profile FROM users WHERE id = <user_id>"
+  node scripts/db.js "UPDATE users SET data = json_set(data, '$.profile', '<json>') WHERE id = <user_id>" --write
+  node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile FROM users WHERE id = <user_id>"
   ```
 - If user already has a profile in DB, validate changes before overwriting
 - Profile is updated when user changes CV or answers new questions

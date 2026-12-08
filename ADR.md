@@ -19,9 +19,9 @@ Repo of skills + guides + scripts to automate job search. Not an agent; consumed
 
 ### Persistence
 
-- **Postgres** via cloud (Neon recommended). Reason: user clones on another machine, points to same `DATABASE_URL`, doesn't lose profile or history.
-- **Postgres over Mongo** — 70% of data is relational (applications↔companies↔messages↔interviews). Native joins. JSONB for semi-structured CV/style profile. Mongo forces denormalization or fighting with `$lookup` (worse joins). Atlas free tier exists but doesn't compensate.
-- **`.env` with `DATABASE_URL`**, not tracked. No docker-compose.
+- **SQLite** via `node:sqlite` (Node 26+ built-in). Reason: zero setup, zero server, single local file (`jobseeker.db`), works on Win/Linux/Mac with no native deps. Portable: copy the `.db` file to move machines.
+- **SQLite over Mongo** — 70% of data is relational (applications↔companies↔messages↔interviews). Native joins. `data` TEXT columns hold JSON for semi-structured CV/style profile (queried with `json_extract`/`json_set`).
+- **`.env` not required** — only optional overrides like `JOBSEEKER_DB`. Not tracked. No docker-compose.
 
 ### Profiling
 

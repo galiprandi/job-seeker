@@ -8,16 +8,16 @@ All access via `scripts/db.js` (see `db` skill). All tables in `public` schema. 
 
 ### `users`
 
-Single row. Structured columns + `data` JSONB for semi-structured profile info.
+Single row. Structured columns + `data` JSON for semi-structured profile info.
 
 | Column | Type | Purpose |
 |---|---|---|
-| `id` | SERIAL PK | Always 1 (single user) |
+| `id` | INTEGER PK | Always 1 (single user) |
 | `name` | TEXT | User's full name |
 | `email` | TEXT | User's email (unique) |
-| `data` | JSONB | All semi-structured data (see below) |
+| `data` | JSON | All semi-structured data (see below) |
 
-#### `users.data` JSONB keys
+#### `users.data` JSON keys
 
 | Key | Type | What it holds | Written by | Read by |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ Single row. Structured columns + `data` JSONB for semi-structured profile info.
 Access:
 ```bash
 node scripts/db.js "SELECT data->'<key>' AS <key> FROM users WHERE id = <user_id>"
-node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{<key>}', '<json>'::jsonb) WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.<key>', '<json>') WHERE id = <user_id>" --write
 ```
 
 ### `applications`
@@ -48,22 +48,22 @@ Every job application registered.
 
 | Column | Type | Purpose |
 |---|---|---|
-| `id` | SERIAL PK | |
+| `id` | INTEGER PK | |
 | `user_id` | INTEGER FK → users | Always 1 |
 | `platform` | TEXT | e.g. `linkedin`, `torre`, `builtin` |
 | `company` | TEXT | Company name |
 | `role` | TEXT | Job title |
 | `url` | TEXT | Job posting URL (used for dedup) |
 | `status` | TEXT | Pipeline stage (canonical, see below). Active: `discovered`, `contacted`, `applied`, `in_review`, `screening`, `interview`, `offer`, `hired`. Closed: `rejected`, `withdrawn`, `skipped` |
-| `applied_at` | TIMESTAMPTZ | Default NOW() |
-| `data` | JSONB | Match reason, method (easy_apply), location, questions_answered count, `stage_history` (audit trail of moves via `pipeline.js --move`) |
+| `applied_at` | TEXT | Default: current UTC ISO timestamp |
+| `data` | JSON | Match reason, method (easy_apply), location, questions_answered count, `stage_history` (audit trail of moves via `pipeline.js --move`) |
 
 Access:
 ```bash
 node scripts/db.js "SELECT * FROM applications WHERE user_id = <user_id> ORDER BY applied_at DESC"
 node scripts/db.js "SELECT url FROM applications WHERE user_id = <user_id>"  # dedup check
 node scripts/db.js "SELECT max(applied_at) AS last_application FROM applications WHERE user_id = <user_id>"  # daily decision
-node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, '<platform>', '<company>', '<role>', '<url>', 'applied', '<json>'::jsonb)" --write
+node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, '<platform>', '<company>', '<role>', '<url>', 'applied', '<json>')" --write
 ```
 
 Written by: `apply`, `targets`. Read by: `apply` (dedup), `targets` (dedup), `news` (status updates), `daily` (last application date).
@@ -74,7 +74,7 @@ Tracks registration and application status per target company. Enables resumabil
 
 | Column | Type | Purpose |
 |---|---|---|
-| `id` | SERIAL PK | |
+| `id` | INTEGER PK | |
 | `user_id` | INTEGER FK → users | Always 1 |
 | `company` | TEXT | Company name (unique per user) |
 | `region` | TEXT | `latam` or `argentina` |
@@ -82,24 +82,24 @@ Tracks registration and application status per target company. Enables resumabil
 | `careers_url` | TEXT | Direct URL to careers page |
 | `ats_platform` | TEXT | Detected ATS: `Greenhouse`, `Lever`, `Ashby`, `Workday`, `SmartRecruiters`, `Teamtailor`, `Eightfold`, `SuccessFactors`, `Workable`, `Phenom`, `Attrax`, `Gupy`, `Custom`, `Unknown` |
 | `registration_status` | TEXT | `pending`, `registered`, `no_fit`, `manual_login_needed`, `manual_apply_needed`, `alert_only` (radar sets up alerts without full registration) |
-| `profile_completed` | BOOLEAN | Whether profile was fully filled |
+| `profile_completed` | INTEGER (0/1) | Whether profile was fully filled |
 | `profile_url` | TEXT | URL to user's profile on the platform (if available) |
 | `login_method` | TEXT | `google`, `linkedin`, `email` |
 | `applied_jobs_count` | INTEGER | How many jobs applied to via this flow |
-| `last_visit_at` | TIMESTAMPTZ | Last time the careers page was visited |
-| `last_applied_at` | TIMESTAMPTZ | Last time an application was submitted |
+| `last_visit_at` | TEXT | Last time the careers page was visited |
+| `last_applied_at` | TEXT | Last time an application was submitted |
 | `notes` | TEXT | Free-form notes (ATS details, role observations, no_fit reasons) |
-| `data` | JSONB | Credentials (if email login), extra metadata |
-| `created_at` | TIMESTAMPTZ | Default NOW() |
-| `updated_at` | TIMESTAMPTZ | Default NOW() |
+| `data` | JSON | Credentials (if email login), extra metadata |
+| `created_at` | TEXT | Default: current UTC ISO timestamp |
+| `updated_at` | TEXT | Default: current UTC ISO timestamp |
 | | | UNIQUE(user_id, company) |
 
 Access:
 ```bash
 node scripts/db.js "SELECT id, company, region, registration_status, ats_platform, profile_completed, applied_jobs_count, notes FROM company_registrations WHERE user_id = <user_id> ORDER BY registration_status, region, company"
 node scripts/db.js "SELECT * FROM company_registrations WHERE user_id = <user_id> AND registration_status = 'pending' ORDER BY region, company"
-node scripts/db.js "UPDATE company_registrations SET registration_status = 'registered', profile_completed = true, ats_platform = '<ats>', login_method = '<method>', last_visit_at = NOW(), updated_at = NOW() WHERE id = <id>" --write
-node scripts/db.js "UPDATE company_registrations SET applied_jobs_count = applied_jobs_count + <N>, last_applied_at = NOW(), updated_at = NOW() WHERE id = <id>" --write
+node scripts/db.js "UPDATE company_registrations SET registration_status = 'registered', profile_completed = true, ats_platform = '<ats>', login_method = '<method>', last_visit_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
+node scripts/db.js "UPDATE company_registrations SET applied_jobs_count = applied_jobs_count + <N>, last_applied_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
 ```
 
 Written by: `targets`. Read by: `targets` (resumability), `daily` (can check if targets flow needs running).
@@ -110,7 +110,7 @@ Recruiter and contact messages, with drafts and send tracking.
 
 | Column | Type | Purpose |
 |---|---|---|
-| `id` | SERIAL PK | |
+| `id` | INTEGER PK | |
 | `application_id` | INTEGER FK → applications (nullable) | Linked application if any |
 | `user_id` | INTEGER FK → users | Always 1 |
 | `channel` | TEXT | `gmail`, `linkedin`, `platform` |
@@ -120,15 +120,15 @@ Recruiter and contact messages, with drafts and send tracking.
 | `body` | TEXT | Message body |
 | `draft` | TEXT | Draft prepared by agent (pre-approval) |
 | `status` | TEXT | `pending`, `approved`, `sent`, `ignored`, `draft` |
-| `received_at` | TIMESTAMPTZ | When inbound message arrived |
-| `sent_at` | TIMESTAMPTZ | When outbound message was sent |
-| `data` | JSONB | Extra metadata |
+| `received_at` | TEXT | When inbound message arrived |
+| `sent_at` | TEXT | When outbound message was sent |
+| `data` | JSON | Extra metadata |
 
 Access:
 ```bash
 node scripts/db.js "SELECT * FROM messages WHERE user_id = <user_id> AND status = 'draft' ORDER BY received_at DESC"
-node scripts/db.js "INSERT INTO messages (user_id, channel, direction, sender, subject, body, draft, status, received_at) VALUES (<user_id>, '<channel>', '<direction>', '<sender>', '<subject>', '<body>', '<draft>', 'draft', NOW())" --write
-node scripts/db.js "UPDATE messages SET status = 'sent', sent_at = NOW() WHERE id = <id>" --write
+node scripts/db.js "INSERT INTO messages (user_id, channel, direction, sender, subject, body, draft, status, received_at) VALUES (<user_id>, '<channel>', '<direction>', '<sender>', '<subject>', '<body>', '<draft>', 'draft', strftime('%Y-%m-%dT%H:%M:%fZ','now'))" --write
+node scripts/db.js "UPDATE messages SET status = 'sent', sent_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
 ```
 
 Written by: `news`. Read by: `news`, `daily`.
@@ -139,7 +139,7 @@ Autonomous preference storage. Populated by the `memory` skill from conversation
 
 | Column | Type | Purpose |
 |---|---|---|
-| `id` | SERIAL PK | |
+| `id` | INTEGER PK | |
 | `user_id` | INTEGER FK → users | Always 1 |
 | `category` | TEXT | `job_search`, `communication`, `compensation`, `tooling`, `workflow` |
 | `key` | TEXT | e.g. `avoid_industries`, `reply_language`, `salary_min` |
@@ -147,14 +147,14 @@ Autonomous preference storage. Populated by the `memory` skill from conversation
 | `confidence` | REAL | 1.0 explicit, 0.7 inferred, 0.5 auto-summarized |
 | `source` | TEXT | `explicit_statement`, `inferred`, `correction` |
 | `status` | TEXT | `active`, `superseded` |
-| `created_at` | TIMESTAMPTZ | Default NOW() |
-| `updated_at` | TIMESTAMPTZ | Default NOW() |
+| `created_at` | TEXT | Default: current UTC ISO timestamp |
+| `updated_at` | TEXT | Default: current UTC ISO timestamp |
 | | | UNIQUE(user_id, category, key) |
 
 Access:
 ```bash
 node scripts/db.js "SELECT category, key, value, confidence, source FROM preferences WHERE user_id = <user_id> AND status = 'active' ORDER BY category, key"
-node scripts/db.js "INSERT INTO preferences (user_id, category, key, value, confidence, source) VALUES (<user_id>, '<category>', '<key>', '<value>', <confidence>, '<source>') ON CONFLICT (user_id, category, key) DO UPDATE SET value = EXCLUDED.value, confidence = EXCLUDED.confidence, source = EXCLUDED.source, updated_at = NOW()" --write
+node scripts/db.js "INSERT INTO preferences (user_id, category, key, value, confidence, source) VALUES (<user_id>, '<category>', '<key>', '<value>', <confidence>, '<source>') ON CONFLICT (user_id, category, key) DO UPDATE SET value = EXCLUDED.value, confidence = EXCLUDED.confidence, source = EXCLUDED.source, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')" --write
 ```
 
 Written by: `memory` (cross-cutting), `onboarding` (sets `tooling.browser_mode`). Read by: every flow at pre-flight.
@@ -193,6 +193,6 @@ Written by: `memory` (cross-cutting), `onboarding` (sets `tooling.browser_mode`)
 
 | Script | Purpose | Used by |
 |---|---|---|
-| `scripts/db.js` | Safe Postgres CLI. Reads `DATABASE_URL` from `.env`, JSON output, read-only by default (`--write` for writes) | All flows (see `db` skill) |
+| `scripts/db.js` | Safe SQLite CLI. Reads local `jobseeker.db` (`$JOBSEEKER_DB` override), JSON output, read-only by default (`--write` for writes) | All flows (see `db` skill) |
 | `.agents/skills/browser-automation/scripts/browser.js` | Browser wrapper. Guarantees `.browser-profile` isolation and repo-scoped daemon namespace. All flows that need to open/navigate/close the browser must use this instead of `agent-browser open` directly. Non-wrapper commands go through `exec` (eval, snapshot, click, fill, press, ...) with `--session <name>` for parallel work | All flows that use the browser (see AGENTS.md "Browser isolation") |
 | `scripts/pipeline.js` | Kanban board CLI. Prints pipeline grouped by stage, supports `--move`, `--funnel`, `--card`, `--stage`, `--company`, `--closed`. No dependencies beyond `pg`. See AGENTS.md "Pipeline kanban" | `daily` (overview), user (manual tracking), agent (status updates via `--move`) |

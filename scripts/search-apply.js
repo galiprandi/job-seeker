@@ -54,7 +54,7 @@ function dbWrite(sql) {
 
 function loadUserData() {
   const userId = process.env.USER_ID || 1;
-  const row = dbQuery(`SELECT data->'profile' AS profile, data->'personal_info' AS personal, data->'job_preferences' AS prefs, data->'form_answers' AS form_answers FROM users WHERE id = ${userId}`)[0];
+  const row = dbQuery(`SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.personal_info') AS personal, json_extract(data,'$.job_preferences') AS prefs, json_extract(data,'$.form_answers') AS form_answers FROM users WHERE id = ${userId}`)[0];
   return {
     profile: row?.profile || {},
     personal: row?.personal || {},
@@ -231,7 +231,7 @@ for (let i = 0; i < Math.min(newJobs.length, maxJobs); i++) {
   if (stepApplied) {
     applied++;
     const safeTitle = job.title.replace(/'/g, "''");
-    dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '', '${safeTitle}', 'https://www.linkedin.com/jobs/view/${job.id}/', 'applied', NOW(), '{"source": "search_apply"}')`);
+    dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '', '${safeTitle}', 'https://www.linkedin.com/jobs/view/${job.id}/', 'applied', strftime('%Y-%m-%dT%H:%M:%fZ','now'), '{"source": "search_apply"}')`);
     results.push({ id: job.id, title: job.title, status: 'applied' });
   } else {
     failed++;

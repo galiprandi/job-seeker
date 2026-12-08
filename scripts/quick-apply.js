@@ -55,7 +55,7 @@ function goto(url) {
 // Candidate data comes from DB (Rule 9) — never hardcode personal data here.
 function loadAnswers() {
   const userId = process.env.USER_ID || 1;
-  const out = execSync(`node scripts/db.js "SELECT data->'personal_info' AS pi, data->'social' AS social, data->'form_answers' AS fa FROM users WHERE id = ${userId}"`, {
+  const out = execSync(`node scripts/db.js "SELECT json_extract(data,'$.personal_info') AS pi, json_extract(data,'$.social') AS social, json_extract(data,'$.form_answers') AS fa FROM users WHERE id = ${userId}"`, {
     encoding: 'utf-8', cwd: process.cwd(),
   });
   const row = (JSON.parse(out)[0] || {});
@@ -85,7 +85,7 @@ function registerApp(company, role, url) {
   const sc = company.replace(/'/g, "''").substring(0, 100);
   const sr = role.replace(/'/g, "''").substring(0, 200);
   const su = url.replace(/'/g, "''");
-  execSync(`node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (1, 'linkedin', '${sc}', '${sr}', '${su}', 'applied', NOW(), '{\\"source\\": \\"linkedin_easy_apply\\"}'::jsonb)" --write`, {
+  execSync(`node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (1, 'linkedin', '${sc}', '${sr}', '${su}', 'applied', strftime('%Y-%m-%dT%H:%M:%fZ','now'), '{\\"source\\": \\"linkedin_easy_apply\\"})" --write`, {
     encoding: 'utf-8', cwd: process.cwd(),
   });
   console.log(`  -> DB: registered ${company}`);

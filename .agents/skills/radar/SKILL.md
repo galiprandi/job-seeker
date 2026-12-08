@@ -34,7 +34,7 @@ Three alert sources:
   ```
 - [ ] Load target companies (companies loaded from users.data.target_companies in DB, each `{name, url, sector}`). These are priority targets for alert configuration and platform prioritization:
   ```bash
-  node scripts/db.js "SELECT data->'target_companies' AS target_companies FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.target_companies') AS target_companies FROM users WHERE id = <user_id>"
   ```
 
 ### 1. Register on platforms
@@ -96,7 +96,7 @@ For each company with native alerts:
 - [ ] Set frequency: daily if available, weekly otherwise
 - [ ] Record in DB:
   ```bash
-  node scripts/db.js "INSERT INTO company_registrations (user_id, company, region, sector, careers_url, ats_platform, registration_status, notes) VALUES (<user_id>, '<company>', 'big_tech', '<sector>', '<url>', '<ats>', 'alert_only', 'Alerts configured via radar') ON CONFLICT (user_id, company) DO UPDATE SET notes = EXCLUDED.notes, updated_at = NOW()" --write
+  node scripts/db.js "INSERT INTO company_registrations (user_id, company, region, sector, careers_url, ats_platform, registration_status, notes) VALUES (<user_id>, '<company>', 'big_tech', '<sector>', '<url>', '<ats>', 'alert_only', 'Alerts configured via radar') ON CONFLICT (user_id, company) DO UPDATE SET notes = EXCLUDED.notes, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')" --write
   ```
 
 For companies without native alerts (Netflix, OpenAI, Anthropic):
@@ -127,9 +127,9 @@ Once, when configuring the first platform:
 
 - [ ] Update `PLATFORMS.md` "Alert Tracking" section with each platform's status
 - [ ] Update `PROFILE.md` "Configured alerts" section with keywords and platforms
-- [ ] Register in DB via db CLI (if exists): save alert status to `users.data.platforms` JSONB:
+- [ ] Register in DB via db CLI (if exists): save alert status to `users.data.platforms` TEXT:
   ```bash
-  node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{platforms}', '<json>'::jsonb) WHERE id = <user_id>" --write
+  node scripts/db.js "UPDATE users SET data = json_set(data, '$.platforms', '<json>') WHERE id = <user_id>" --write
   ```
 
 ### 6. Report

@@ -34,3 +34,8 @@ downloads/
 # acp-connector runtime state
 .acp-connector/state.json
 .acp-connector/*.migrated
+
+# SQLite database (local, per-user)
+*.db
+*.db-wal
+*.db-shm

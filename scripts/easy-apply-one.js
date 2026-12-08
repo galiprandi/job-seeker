@@ -55,7 +55,7 @@ function dbQuery(sql) {
 
 function loadUserData() {
   const userId = parseInt(process.env.USER_ID || '1', 10);
-  const row = dbQuery(`SELECT data->'profile' AS profile, data->'personal_info' AS personal, data->'form_answers' AS answers FROM users WHERE id = ${userId}`)[0];
+  const row = dbQuery(`SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.personal_info') AS personal, json_extract(data,'$.form_answers') AS answers FROM users WHERE id = ${userId}`)[0];
   return {
     profile: row?.profile || {},
     personal: row?.personal || {},

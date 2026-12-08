@@ -127,12 +127,12 @@ async function main() {
     snap = snapshot();
     if (snap.includes(msg.substring(0, 50))) {
       console.log('  -> Message sent!');
-      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW() WHERE id=${contact.id}`);
-      dbWrite(`INSERT INTO outreach_messages (contact_id, channel, direction, body, status, sent_at) VALUES (${contact.id}, 'linkedin_dm', 'outbound', '${msg.replace(/'/g, "''")}', 'sent', NOW())`);
+      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
+      dbWrite(`INSERT INTO outreach_messages (contact_id, channel, direction, body, status, sent_at) VALUES (${contact.id}, 'linkedin_dm', 'outbound', '${msg.replace(/'/g, "''")}', 'sent', strftime('%Y-%m-%dT%H:%M:%fZ','now'))`);
       sent++;
     } else {
       console.log('  -> Could not verify send. Marking as attempted.');
-      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW(), notes='Send attempted but not verified' WHERE id=${contact.id}`);
+      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), notes='Send attempted but not verified' WHERE id=${contact.id}`);
       sent++;
     }
 

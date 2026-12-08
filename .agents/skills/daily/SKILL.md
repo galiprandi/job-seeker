@@ -25,7 +25,7 @@ Compose the `news` and `apply` flows with decision logic to keep the job search 
   ```
 - [ ] Load strategy (see AGENTS.md "Strategy levels"):
   ```bash
-  node scripts/db.js "SELECT data->'strategy' AS strategy FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.strategy') AS strategy FROM users WHERE id = <user_id>"
   ```
   Respect: `daily_frequency` (on-demand / 1x/day / 2x/day), `sources_active` (which pillars to activate), `apply_batch_size` and `targets_batch_size` (passed to sub-flows). If `daily` not in `sources_active`, warn the user
 
@@ -78,7 +78,7 @@ The feed scan only sees what the algorithm serves. For complete coverage, run Li
 Check for connection invites awaiting acceptance with an approved follow-up message:
 
 ```bash
-node scripts/db.js "SELECT id, company, url, data->'pending_dm' AS dm FROM applications WHERE user_id = <user_id> AND status = 'invite_pending' AND data->>'pending_dm_approved' = 'true'"
+node scripts/db.js "SELECT id, company, url, json_extract(data,'$.pending_dm') AS dm FROM applications WHERE user_id = <user_id> AND status = 'invite_pending' AND json_extract(data,'$.pending_dm_approved') = 'true'"
 ```
 
 For each: open the contact's profile — if the invite was accepted (Message button works / no "Pending"), send the stored `pending_dm` via LinkedIn messaging, then set `status = 'contacted'` and remove `pending_dm`. If still pending, leave as is. Never post public comments (Gold Rule 6b).

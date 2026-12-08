@@ -4,10 +4,10 @@
 If you use an AI coding agent like **[Claude Code](https://claude.com/product/claude-code)**, **[Codex](https://openai.com/codex)**, or **[Antigravity](https://antigravity.google/)** (download one if you don't have it yet, all have free options) and aren't sure how to get started, copy and paste this prompt into your agent:
 
 ```text
-Clone the repository https://github.com/<your-username>/job-seeker, run npm install, then read AGENTS.md and .agents/skills/onboarding/SKILL.md and run the onboarding flow. Walk me through each step and ask for anything you need (LinkedIn/Gmail logins, a Neon Postgres connection string, etc.).
+Clone the repository https://github.com/<your-username>/job-seeker, run npm install, then read AGENTS.md and .agents/skills/onboarding/SKILL.md and run the onboarding flow. Walk me through each step and ask for anything you need (LinkedIn/Gmail logins, etc.).
 ```
 
-The agent will clone the repo, install dependencies, and start onboarding, which sets up your browser, database, and profile. You'll only be asked to log into LinkedIn and Gmail manually and to provide a Postgres connection string (Neon's free tier works).
+The agent will clone the repo, install dependencies, and start onboarding, which sets up your browser, database, and profile. You'll only be asked to log into LinkedIn and Gmail manually. The database is created automatically.
 :::
 
 Prefer to do it yourself? Follow the steps below.
@@ -20,14 +20,12 @@ cd job-seeker
 npm install
 ```
 
-## 2. Create your database
+## 2. Verify Node and the database
 
-Create a free Postgres database on [Neon](https://neon.tech) (or use any Postgres provider).
-
-Create a `.env` file in the repo root:
+Requires Node.js 26+ (built-in `node:sqlite`). The database is a local `jobseeker.db` file created automatically on first run — no setup needed. Optionally create `.env` to relocate it:
 
 ```
-DATABASE_URL=postgresql://user:pass@ep-xxx.neon.tech/dbname?sslmode=require
+JOBSEEKER_DB=/path/to/custom.db
 ```
 
 ## 3. Run onboarding
@@ -38,7 +36,7 @@ Open your coding agent (Devin, Claude, Cursor, opencode) in the repo and say:
 
 The agent will:
 1. Open a headed browser for you to log into Gmail and LinkedIn
-2. Create your Neon database (or use your existing connection string)
+2. Create the local SQLite database file automatically
 3. Save your profile URL and basic info to the DB
 4. Ask about your browser mode preference (headless, headed, or headed for logins only)
 5. Ask about your job search strategy level (passive, selective, active, aggressive)

@@ -180,7 +180,7 @@ async function main() {
     snap = snapshot();
     if (snap.includes(YT_HANDLE) && snap.includes(comment.substring(0, 20))) {
       console.log('COMMENTED');
-      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=NOW() WHERE id=${contact.id}`);
+      dbWrite(`UPDATE outreach_contacts SET status='contacted', contacted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=${contact.id}`);
       sent++;
     } else {
       console.log('FAILED to verify');

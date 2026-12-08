@@ -25,7 +25,7 @@ Also runs in parallel when the user launches an application.
   ```
 - [ ] Load strategy (see AGENTS.md "Strategy levels"):
   ```bash
-  node scripts/db.js "SELECT data->'strategy' AS strategy FROM users WHERE id = <user_id>"
+  node scripts/db.js "SELECT json_extract(data,'$.strategy') AS strategy FROM users WHERE id = <user_id>"
   ```
   Respect: `follow_up_days` (days before sending follow-up), `cold_outreach` (whether to send cold messages to recruiters). If `news` not in `sources_active`, warn the user
 
@@ -97,7 +97,7 @@ Sources to collect (dispatch as parallel subagents when possible, sequential oth
 - [ ] **Pending follow-ups:** query DB for applications without response after X days (contextual: 3 days for urgent, 5 for normal, 7 for cold)
 - [ ] **Staged referral & outreach drafts:** query DB for drafts staged by the `referrals` flow (or by step 2.5 of `apply`/`targets`) that are still pending user approval:
   ```bash
-  node scripts/db.js "SELECT id, channel, sender, subject, draft, data FROM messages WHERE user_id = <user_id> AND status = 'draft' AND direction = 'outbound' AND (data->>'category') IN ('referral_request', 'recruiter_outreach') ORDER BY received_at DESC"
+  node scripts/db.js "SELECT id, channel, sender, subject, draft, data FROM messages WHERE user_id = <user_id> AND status = 'draft' AND direction = 'outbound' AND (json_extract(data,'$.category')) IN ('referral_request', 'recruiter_outreach') ORDER BY received_at DESC"
   ```
   For each staged draft: present it in the summary under its category (`referral_request` or `recruiter_outreach`) with the contact name, company, and the draft text. User can approve (send via LinkedIn DM), edit, or reject. This is where warm-sourcing drafts become actionable — the `referrals` flow stages them, `news` surfaces them for approval and sends them.
 - [ ] **Scheduling links (parallel subagent):** if any email or message contains a scheduling link (Calendly, SmartRecruiters self-schedule, Workable, HubSpot meetings, etc.), dispatch a background subagent (`subagent_general`) to open each link, read available slots, and filter them against `users.data.availability` (preferred_hours, timezone, blocked days). The subagent returns a filtered list of slots that match the user's preferences. This runs in parallel with the rest of the news flow so the user doesn't wait. The subagent prompt must include:
@@ -155,7 +155,7 @@ Draft types:
 - [ ] **new_job_must:** prepare complete application (cover letter + CV) for auto-apply
 - [ ] **new_job_strong/nice:** only list in summary, don't prepare draft
 
-Drafts are saved to `messages.draft` as JSONB.
+Drafts are saved to `messages.draft` as TEXT.
 
 ### 4. Executive summary
 
@@ -243,31 +243,25 @@ Want me to prepare a reply draft?
 
 **All DB access via `scripts/db.js`** (see `db` skill). Read-only by default, `--write` for inserts/updates.
 
-Schema (create on first run with `--write`):
-
-```bash
-node scripts/db.js "CREATE TABLE IF NOT EXISTS applications (id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id), platform TEXT, company TEXT, role TEXT, url TEXT, status TEXT DEFAULT 'applied', applied_at TIMESTAMPTZ DEFAULT NOW(), data JSONB DEFAULT '{}')" --write
-
-node scripts/db.js "CREATE TABLE IF NOT EXISTS messages (id SERIAL PRIMARY KEY, application_id INTEGER REFERENCES applications(id) NULL, user_id INTEGER REFERENCES users(id), channel TEXT, direction TEXT, sender TEXT, subject TEXT, body TEXT, draft TEXT, status TEXT DEFAULT 'pending', received_at TIMESTAMPTZ, sent_at TIMESTAMPTZ, data JSONB DEFAULT '{}')" --write
-```
+Schema auto-applies on first `db.js` run (`schema.sqlite.sql`) — no manual DDL needed.
 
 Typical queries:
 
 ```bash
 # Pending follow-ups
-node scripts/db.js "SELECT id, company, role, applied_at FROM applications WHERE user_id = <user_id> AND status = 'applied' AND applied_at < NOW() - INTERVAL '5 days'"
+node scripts/db.js "SELECT id, company, role, applied_at FROM applications WHERE user_id = <user_id> AND status = 'applied' AND applied_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-5 days')"
 
 # Save a draft
-node scripts/db.js "INSERT INTO messages (user_id, channel, direction, sender, subject, body, draft, status, received_at) VALUES (<user_id>, 'gmail', 'inbound', '<sender>', '<subject>', '<body>', '<draft>', 'draft', NOW())" --write
+node scripts/db.js "INSERT INTO messages (user_id, channel, direction, sender, subject, body, draft, status, received_at) VALUES (<user_id>, 'gmail', 'inbound', '<sender>', '<subject>', '<body>', '<draft>', 'draft', strftime('%Y-%m-%dT%H:%M:%fZ','now'))" --write
 
 # Mark sent
-node scripts/db.js "UPDATE messages SET status = 'sent', sent_at = NOW() WHERE id = <id>" --write
+node scripts/db.js "UPDATE messages SET status = 'sent', sent_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
 
 # Update last_review_at
-node scripts/db.js "UPDATE users SET data = jsonb_set(data, '{last_review_at}', '\"<iso>\"') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.last_review_at', '\"<iso>\"') WHERE id = <user_id>" --write
 ```
 
-`users.data.last_review_at` (JSONB) tracks the last review timestamp.
+`users.data.last_review_at` (TEXT) tracks the last review timestamp.
 
 ## Rules
 

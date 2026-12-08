@@ -2,7 +2,7 @@
 /**
  * linkedin-warm-sourcing.js — Discover internal contacts, alumni, ex-colleagues, and recruiters at a target company.
  *
- * Candidate-agnostic: reads university, past companies, and profile data from Postgres DB.
+ * Candidate-agnostic: reads university, past companies, and profile data from the DB.
  * Uses agent-browser via the browser.js wrapper and lib/browser-helpers for eval-based extraction.
  *
  * Usage:
@@ -205,7 +205,7 @@ function main() {
   }
 
   // Load candidate education and experience background from DB
-  const userRows = dbQuery(`SELECT data->'profile' AS profile FROM users WHERE id = ${process.env.USER_ID || 1}`);
+  const userRows = dbQuery(`SELECT json_extract(data,'$.profile') AS profile FROM users WHERE id = ${process.env.USER_ID || 1}`);
   const profile = userRows && userRows[0] && userRows[0].profile ? userRows[0].profile : {};
 
   const education = Array.isArray(profile.education) ? profile.education : [];

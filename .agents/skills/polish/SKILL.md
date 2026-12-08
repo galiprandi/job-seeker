@@ -41,7 +41,7 @@ node scripts/db.js "SELECT id, name, email, data FROM users WHERE id = <user_id>
 # If no row → "Necesitas ejecutar `onboarding` primero. No hay DB configurada."
 
 # 2. Verify profile exists with minimum data
-node scripts/db.js "SELECT data->'profile' AS profile, data->'job_preferences' AS prefs FROM users WHERE id = <user_id>"
+node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.job_preferences') AS prefs FROM users WHERE id = <user_id>"
 # If profile is null/empty → "Necesitas ejecutar `profile` primero. No hay perfil capturado."
 # If job_preferences is null/empty → "Necesitas completar el cuestionario de `profile`. No hay preferencias declaradas."
 
@@ -55,7 +55,7 @@ node .agents/skills/browser-automation/scripts/browser.js status   # lists activ
 # If fails → "Necesitas iniciar sesion en LinkedIn. Ejecuta `onboarding` o abre el browser headed para login."
 
 # 5. Verify linkedin_profile URL exists in DB
-node scripts/db.js "SELECT data->'linkedin_profile' AS url FROM users WHERE id = <user_id>"
+node scripts/db.js "SELECT json_extract(data,'$.linkedin_profile') AS url FROM users WHERE id = <user_id>"
 # If null → "No tengo tu URL de LinkedIn. Ejecuta `onboarding` para guardarla."
 ```
 
@@ -211,7 +211,7 @@ The optimized base CV is generic to the target role. For specific applications, 
 
 ## Persistence in DB
 
-New JSONB keys in `users.data`:
+New TEXT keys in `users.data`:
 
 | Key | Type | What it holds | Written by | Read by |
 |---|---|---|---|---|

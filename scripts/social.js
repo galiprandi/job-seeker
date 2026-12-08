@@ -7,7 +7,7 @@ const { execSync } = require('child_process');
 function getSocial() {
   try {
     const userId = process.env.USER_ID || 1;
-    const out = execSync(`node scripts/db.js "SELECT data->'social' AS social FROM users WHERE id = ${userId}"`, {
+    const out = execSync(`node scripts/db.js "SELECT json_extract(data,'$.social') AS social FROM users WHERE id = ${userId}"`, {
       encoding: 'utf8',
       cwd: __dirname + '/..',
       timeout: 10000,

@@ -40,16 +40,18 @@
   "author": "<your-username>",
   "license": "MIT",
   "type": "commonjs",
+  "engines": {
+    "node": ">=26"
+  },
   "bugs": {
     "url": "https://github.com/your-username/job-seeker/issues"
   },
   "homepage": "https://github.com/your-username/job-seeker#readme",
   "dependencies": {
-    "nodemailer": "^6.10.1",
-    "pg": "^8.23.0"
+    "nodemailer": "^6.10.1"
   },
   "devDependencies": {
-    "@types/pg": "^8.20.0",
+    "pg": "^8.23.0",
     "vitepress": "^1.6.4",
     "vitest": "^4.1.10"
   }

@@ -84,7 +84,7 @@ The dashboard fetches fresh data from the database every 30 seconds. You can kee
 
 ## Data source
 
-All data comes from the `applications`, `messages`, and `company_registrations` tables in your Postgres database. The dashboard is read-only. To move cards between stages, use the CLI:
+All data comes from the `applications`, `messages`, and `company_registrations` tables in your local `jobseeker.db`. The dashboard is read-only. To move cards between stages, use the CLI:
 
 ```bash
 node scripts/pipeline.js --move <id> <stage>
