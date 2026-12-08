@@ -112,7 +112,7 @@ For each company with `registration_status = 'pending'` (or `profile_completed =
    - **Email**: use the user's email (from `users.data.profile.email`) so alerts route through the Gmail filter
    - Update DB with alert status:
      ```bash
-     node scripts/db.js "UPDATE company_registrations SET data = json_set(COALESCE(data, '{}'), '$.alerts_subscribed', 'true'), notes = COALESCE(notes, '') || ' | Alerts subscribed' WHERE id = <id>" --write
+     node scripts/db.js "UPDATE company_registrations SET data = json_set(COALESCE(data, '{}'), '$.alerts_subscribed', json('true')), notes = COALESCE(notes, '') || ' | Alerts subscribed' WHERE id = <id>" --write
      ```
    - If alerts not available on the platform, note it:
      ```bash

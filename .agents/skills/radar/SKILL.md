@@ -129,7 +129,7 @@ Once, when configuring the first platform:
 - [ ] Update `PROFILE.md` "Configured alerts" section with keywords and platforms
 - [ ] Register in DB via db CLI (if exists): save alert status to `users.data.platforms` TEXT:
   ```bash
-  node scripts/db.js "UPDATE users SET data = json_set(data, '$.platforms', '<json>') WHERE id = <user_id>" --write
+  node scripts/db.js "UPDATE users SET data = json_set(data, '$.platforms', json('<json>')) WHERE id = <user_id>" --write
   ```
 
 ### 6. Report

@@ -52,7 +52,7 @@ trigger: onboarding
 12. Validate session: navigate to linkedin.com/feed/
 13. Save LinkedIn profile URL to `users.data.linkedin_profile` via db CLI:
     ```bash
-    node scripts/db.js "UPDATE users SET data = json_set(data, '$.linkedin_profile', '\"<url>\"') WHERE id = <user_id>" --write
+    node scripts/db.js "UPDATE users SET data = json_set(data, '$.linkedin_profile', json('\"<url>\"')) WHERE id = <user_id>" --write
     ```
 14. Collect user info from all logged-in sites (LinkedIn, Gmail/Google): name, photo, phone, email. Save to `users.data` as JSON via db CLI (`json_set`). Useful for aligning profiles on other job platforms
 15. Check if profiles need updating (inconsistent data across sites). Report to user
@@ -75,7 +75,7 @@ trigger: onboarding
     # Save level to preferences
     node scripts/db.js "INSERT INTO preferences (user_id, category, key, value, confidence, source) VALUES (<user_id>, 'workflow', 'strategy_level', '<level>', 1.0, 'explicit_statement') ON CONFLICT (user_id, category, key) DO UPDATE SET value = EXCLUDED.value, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')" --write
     # Save detailed parameters to users.data.strategy
-    node scripts/db.js "UPDATE users SET data = json_set(data, '$.strategy', '<json>') WHERE id = <user_id>" --write
+    node scripts/db.js "UPDATE users SET data = json_set(data, '$.strategy', json('<json>')) WHERE id = <user_id>" --write
     ```
     The strategy JSON should contain all parameters (see AGENTS.md "Strategy levels" for the schema per level). If the user customizes any parameter, override the default for that level.
     If no strategy is set, default to `selective`.

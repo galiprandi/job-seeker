@@ -258,7 +258,7 @@ node scripts/db.js "INSERT INTO messages (user_id, channel, direction, sender, s
 node scripts/db.js "UPDATE messages SET status = 'sent', sent_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = <id>" --write
 
 # Update last_review_at
-node scripts/db.js "UPDATE users SET data = json_set(data, '$.last_review_at', '\"<iso>\"') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.last_review_at', json('\"<iso>\"')) WHERE id = <user_id>" --write
 ```
 
 `users.data.last_review_at` (TEXT) tracks the last review timestamp.

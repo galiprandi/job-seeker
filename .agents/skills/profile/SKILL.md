@@ -58,7 +58,7 @@ From the CV data, infer:
 
 Save to `users.data.profile` as TEXT, including the inferred fields:
 ```bash
-node scripts/db.js "UPDATE users SET data = json_set(data, '$.profile', '<json>') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.profile', json('<json>')) WHERE id = <user_id>" --write
 ```
 
 The inferred profile is preliminary. Step 2 confirms or corrects it.
@@ -114,7 +114,7 @@ Each answer must have a weight: **Must** (non-negotiable), **Strong** (strong pr
 
 Save to `users.data.job_preferences` as TEXT with weights:
 ```bash
-node scripts/db.js "UPDATE users SET data = json_set(data, '$.job_preferences', '<json>') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.job_preferences', json('<json>')) WHERE id = <user_id>" --write
 ```
 
 ## Step 3: Current situation and expectations
@@ -139,7 +139,7 @@ Ask the user directly. These are not inferable from a CV.
 
 Save to `users.data`:
 ```bash
-node scripts/db.js "UPDATE users SET data = json_set(data, '$.availability', '{\"preferred_hours\":\"<start>-<end> AR\",\"timezone\":\"<tz>\",\"blocked\":{\"<day>\":\"<start>-<end> (<reason>)\"}}') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.availability', json('{\"preferred_hours\":\"<start>-<end> AR\",\"timezone\":\"<tz>\",\"blocked\":{\"<day>\":\"<start>-<end> (<reason>)\"}}')) WHERE id = <user_id>" --write
 ```
 
 The `news` flow uses this to filter available slots from scheduling links without asking the user each time.
@@ -232,7 +232,7 @@ Ask the user:
 - **All DB access via `scripts/db.js`** (see `db` skill). Read-only by default, `--write` for saves
 - Persist everything to `users.data` as JSON via `json_set`:
   ```bash
-  node scripts/db.js "UPDATE users SET data = json_set(data, '$.profile', '<json>') WHERE id = <user_id>" --write
+  node scripts/db.js "UPDATE users SET data = json_set(data, '$.profile', json('<json>')) WHERE id = <user_id>" --write
   node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile FROM users WHERE id = <user_id>"
   ```
 - If user already has a profile in DB, validate changes before overwriting

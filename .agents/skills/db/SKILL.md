@@ -24,7 +24,7 @@ node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile FROM users 
 
 # Write (requires --write)
 node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, 'linkedin', 'Acme', 'Eng Manager', 'https://...', 'applied', '{}')" --write
-node scripts/db.js "UPDATE users SET data = json_set(data, '$.linkedin_profile', '\"https://...\"') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.linkedin_profile', json('\"https://...\"')) WHERE id = <user_id>" --write
 
 # Introspection
 node scripts/db.js --tables
@@ -38,7 +38,7 @@ node scripts/db.js --ping
 - **Read-only by default.** A statement that does not start with `SELECT/VALUES/EXPLAIN/DESCRIBE` is refused without `--write`.
 - **Output is JSON.** SELECTs print `[{...}, ...]`. Writes print `{rowCount, command, lastInsertRowid}`.
 - **Parametrize when needed** by interpolating safely into the SQL string. This CLI has no parameter binding for CLI args; for user-supplied strings, escape single quotes (`'` -> `''`).
-- **JSON access (SQLite dialect):** `json_extract(data,'$.key')` for reads, `json_set(data,'$.key', value)` for updates. Timestamps: `strftime('%Y-%m-%dT%H:%M:%fZ','now')`. Case-insensitive match: `LIKE` (SQLite LIKE is ASCII case-insensitive). Params in scripts using `lib/db.js` directly: `?` not `$1`.
+- **JSON access (SQLite dialect):** `json_extract(data,'$.key')` for reads. For updates use `json_set(data,'$.key', json('<value>'))` — the `json()` wrapper is REQUIRED, otherwise the value is stored as an escaped string, not JSON. Plain strings also go through `json()` with quotes: `json('"text"')`. Timestamps: `strftime('%Y-%m-%dT%H:%M:%fZ','now')`. Case-insensitive match: `LIKE` (SQLite LIKE is ASCII case-insensitive). Params in scripts using `lib/db.js` directly: `?` not `$1`.
 
 ## Schema reference
 

@@ -89,7 +89,7 @@ After proposing a level, let the user customize individual parameters:
 node scripts/db.js "INSERT INTO preferences (user_id, category, key, value, confidence, source) VALUES (<user_id>, 'workflow', 'strategy_level', '<level>', 1.0, 'explicit_statement') ON CONFLICT (user_id, category, key) DO UPDATE SET value = EXCLUDED.value, source = EXCLUDED.source, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')" --write
 
 # Save detailed parameters
-node scripts/db.js "UPDATE users SET data = json_set(data, '$.strategy', '<json>') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.strategy', json('<json>')) WHERE id = <user_id>" --write
 ```
 
 The strategy JSON contains all parameters (see AGENTS.md "Strategy levels"). Example for `active` with customizations:

@@ -39,7 +39,7 @@ Single row. Structured columns + `data` JSON for semi-structured profile info.
 Access:
 ```bash
 node scripts/db.js "SELECT data->'<key>' AS <key> FROM users WHERE id = <user_id>"
-node scripts/db.js "UPDATE users SET data = json_set(data, '$.<key>', '<json>') WHERE id = <user_id>" --write
+node scripts/db.js "UPDATE users SET data = json_set(data, '$.<key>', json('<json>')) WHERE id = <user_id>" --write
 ```
 
 ### `applications`
