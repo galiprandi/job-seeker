@@ -4,18 +4,8 @@
  * Navigates to each profile, clicks Message, types and sends.
  */
 const { execSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
 const { getSocial } = require('./social');
 const GITHUB_URL = getSocial().github_repo_url || 'https://github.com/<your-username>/<your-repo>';
-
-const envPath = path.join(__dirname, '..', '.env');
-const envContent = fs.readFileSync(envPath, 'utf8');
-const env = {};
-for (const line of envContent.split('\n')) {
-  const match = line.match(/^([A-Z_]+)=(.*)$/);
-  if (match) env[match[1]] = match[2].trim();
-}
 
 const BROWSER = 'node .agents/skills/browser-automation/scripts/browser.js';
 
