@@ -135,7 +135,7 @@ Direct email to the recruiter when their email is visible in a post, profile, or
 
 **When to use it:** when there's a visible email in a post or profile. Combine with connection request (strategy #4).
 
-**Tools in this repo:** `gmail-send.js`
+**Tools in this repo:** `send-email.js`
 
 ---
 
@@ -154,7 +154,7 @@ Search for posts from recruiters/hiring managers on professional social networks
 1. Content search on the professional social network: `"<Role>" "hiring" <Region>` in content/post search
 2. Extract: author, profile URL, email (if visible), post content
 3. Parallelize:
-   - Email with attached CV (`gmail-send.js`)
+   - Email with attached CV (`send-email.js`)
    - Connection request without note (`linkedin-invite.js` or equivalent)
 4. Register both in DB (`applications` with platform `email` and `linkedin_invite` or equivalent)
 
@@ -166,7 +166,7 @@ Search for posts from recruiters/hiring managers on professional social networks
 
 **When to use it:** this is the default strategy for `apply` sessions. Maximum ROI per time invested.
 
-**Tools in this repo:** `linkedin-search.js` + `gmail-send.js` + `linkedin-invite.js` (adaptable to other platforms)
+**Tools in this repo:** `linkedin-search.js` + `send-email.js` + `linkedin-invite.js` (adaptable to other platforms)
 
 ---
 

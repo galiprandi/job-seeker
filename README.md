@@ -166,19 +166,24 @@ After onboarding, try:
   referrals/SKILL.md         # Warm sourcing & referral request staging
   strategy/SKILL.md          # Search aggressiveness configuration
   targets/SKILL.md           # Active direct sourcing
+lib/                       # Shared Node helpers (db.js SQLite access, browser-helpers.js)
 scripts/                     # Automation scripts (browser via .agents/skills/browser-automation/scripts/browser.js)
   db.js                      # Safe SQLite CLI
-  linkedin-search.js         # Search LinkedIn posts for job openings
-  linkedin-warm-sourcing.js  # Discover internal contacts, alumni, ex-colleagues, recruiters
-  linkedin-invite.js         # Send LinkedIn connection requests
-  linkedin-easy-apply.js     # Search + apply to Easy Apply jobs
-  gmail-send.js              # Send emails via Gmail web UI with CV attached
   pipeline.js                # Kanban board CLI for application tracking
   dashboard.js               # Local web dashboard (serves at localhost:7531)
-  easy-apply-helper.sh       # Helper for Easy Apply form filling
-  templates/                 # ATS-specific apply playbooks
-    teamtailor-apply.md      # Teamtailor application flow
-    humand-apply.md          # Humand.co application flow
+  generate-cv.js             # CV generation (Markdown -> PDF)
+  send-email.js              # Send emails via SMTP (nodemailer)
+  social.js                  # users.data.social reader (used by dashboard)
+  linkedin-search.js         # Search LinkedIn posts for job openings
+  linkedin-easy-apply.js     # Search + apply to Easy Apply jobs
+  linkedin-warm-sourcing.js  # Discover internal contacts, alumni, ex-colleagues, recruiters
+  linkedin-invite.js         # Send LinkedIn connection requests
+  linkedin-send.js           # Send LinkedIn messages with optional attachments
+  linkedin-inbox.js          # LinkedIn inbox eval snippet
+  linkedin-upload.js         # LinkedIn file-upload eval snippet
+  migrate-pg-to-sqlite.js    # One-shot Postgres -> SQLite migration
+  lib/dom-helpers.js        # DOM helper functions for eval snippets
+  templates/dashboard.html   # Dashboard UI template
 tests/browser/               # Vitest tests for browser wrapper
   01-syntax-config.test.mjs  # Config and syntax validation
   02-failfast.test.mjs       # Fail-fast behavior

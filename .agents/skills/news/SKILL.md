@@ -480,7 +480,7 @@ The browser **CAN** send emails. Compose is `div[role=dialog]` in the main docum
 
 ### `scripts/send-email.js` -- Send emails via SMTP (preferred)
 
-Uses `nodemailer` with SMTP app password. No browser dependency. Faster and more reliable than `gmail-send.js`.
+Uses `nodemailer` with SMTP app password. No browser dependency.
 
 ```bash
 node scripts/send-email.js --to someone@example.com --subject "Subject" --body "Message"
