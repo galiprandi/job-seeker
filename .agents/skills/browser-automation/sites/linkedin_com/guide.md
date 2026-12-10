@@ -11,6 +11,8 @@ domains:
 
 Automate LinkedIn using a mix of UI interactions and internal Voyager API endpoints.
 
+**Helper scripts:** `scripts/` in this directory ships portable CLIs and eval snippets (inbox, send, invite, search, warm-sourcing, easy-apply, upload). See `scripts/README.md` for the contract (`--profile`, `--session`, run-from-consumer-repo).
+
 **Authorized use boundary:** use the user's own authenticated session only, for user-directed actions and explicit recipients/messages. No bulk messaging, unsolicited outreach, scraping for lead generation, or automation across accounts. Cookies and CSRF values stay inside the page context.
 
 ## Setup
