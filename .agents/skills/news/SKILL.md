@@ -287,11 +287,12 @@ node scripts/db.js "UPDATE users SET data = json_set(data, '$.last_review_at', j
 
 **Use this instead of opening conversations one by one.** One HTTP call returns ALL conversations with participants, unread count, last message preview, and last activity timestamp.
 
-**Script:** `scripts/linkedin-inbox.js` — run via:
+**Script:** `linkedin-inbox.js` (browser-automation skill) — eval snippet, run via:
 ```bash
 node .agents/skills/browser-automation/scripts/browser.js tab-new "https://www.linkedin.com/messaging/" --name linkedin
 sleep 3
-node .agents/skills/browser-automation/scripts/browser.js exec eval --tab linkedin "$(cat scripts/linkedin-inbox.js)"
+node .agents/skills/browser-automation/scripts/browser.js exec eval --tab linkedin \
+  -b "$(base64 -w0 .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-inbox.js)"
 ```
 
 **Returns JSON array:** `[{participants, unreadCount, lastActivityAt, lastMessage: {text, deliveredAt, isFromSelf}, threadId}, ...]`
@@ -316,10 +317,7 @@ node .agents/skills/browser-automation/scripts/browser.js exec eval --tab linked
 
 **Use this to send messages without opening the compose UI.** Supports text-only and text+attachment, new conversations and replies.
 
-**Script:** `scripts/linkedin-send.js` — unified script. Edit `MODE`, `RECIPIENT_ID`/`THREAD_ID`, `MESSAGE_TEXT`, and `FILE_B64` (base64-encoded file, empty = no attachment), then:
-```bash
-node .agents/skills/browser-automation/scripts/browser.js exec eval --tab linkedin "$(cat scripts/linkedin-send.js)"
-```
+**Script:** `linkedin-send.js` (browser-automation skill) — CLI wrapper that builds and runs the Voyager eval internally. See "Script reference" below for flags.
 
 **Text-only — new conversation (legacy endpoint):**
 - Endpoint: `POST /voyager/api/messaging/conversations?action=create`
@@ -388,7 +386,7 @@ Step 3 — Wait for processing:
 - Wait 2-3 seconds, or `GET` the `pollingUrl` until `status["urn:li:digitalmediaRecipe:messaging-document"]` is `AVAILABLE`
 - The asset does NOT need to be `AVAILABLE` before sending — the dash endpoint accepts it immediately after upload
 
-**Script:** `scripts/linkedin-upload.js` — register-only script (step 1). For the full flow (register + upload + send), use `scripts/linkedin-send.js` with `FILE_B64` set.
+**Script:** `linkedin-upload.js` (browser-automation skill) — register-only eval snippet (step 1). Edit `FILE_NAME`/`FILE_SIZE` placeholders first. For the full flow (register + upload + send), use `linkedin-send.js --file <path>`.
 
 ### Attach file (UI flow — fallback)
 
@@ -488,27 +486,29 @@ node scripts/send-email.js --to someone@example.com --subject "Subject" --body "
 
 Requires SMTP credentials in `.env` (see "Email delivery" section above).
 
-### `scripts/linkedin-send.js` -- Send LinkedIn messages with optional attachments
+### `linkedin-send.js` (browser-automation skill) -- Send LinkedIn messages with optional attachments
 
 Unified CLI for sending LinkedIn messages via Voyager API. Supports replies (by thread ID), new conversations (by recipient fsd_profile_id), text-only, and text+attachment.
 
 ```bash
 # Reply (text only)
-node scripts/linkedin-send.js --thread "2-XXXX==" --text "Hello"
+LS=.agents/skills/browser-automation/sites/linkedin_com/scripts
+node $LS/linkedin-send.js --thread "2-XXXX==" --text "Hello"
 
 # Reply with attachment
-node scripts/linkedin-send.js --thread "2-XXXX==" --text "Here is my CV" --file /path/to/cv.pdf
+node $LS/linkedin-send.js --thread "2-XXXX==" --text "Here is my CV" --file /path/to/cv.pdf
 
 # New conversation (text only)
-node scripts/linkedin-send.js --recipient "ACoAA123" --text "Hi, nice to connect"
+node $LS/linkedin-send.js --recipient "ACoAA123" --text "Hi, nice to connect"
 
 # New conversation with attachment
-node scripts/linkedin-send.js --recipient "ACoAA123" --text "Here is my CV" --file /path/to/cv.pdf
+node $LS/linkedin-send.js --recipient "ACoAA123" --text "Here is my CV" --file /path/to/cv.pdf
 
 # Specify a tab name (default: auto-detects first available tab)
-node scripts/linkedin-send.js --thread "2-XXXX==" --text "Hello" --tab linkedin
+node $LS/linkedin-send.js --thread "2-XXXX==" --text "Hello" --tab linkedin
 ```
 
 **Flags:** `--thread <id>` (reply, format `2-XXXX==`), `--recipient <id>` (new conversation, format `ACoAA...`), `--text <message>` (required), `--file <path>` (optional attachment), `--tab <name>` (optional, auto-detects)
 **Requires:** browser open with LinkedIn loaded on a tab
 **Endpoints:** legacy for text-only, dash endpoint for attachments (see `browser-automation/apps/linkedin.md` for details)
+**Path:** `.agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-send.js` (synced from the skills repo via `npx skills update`)

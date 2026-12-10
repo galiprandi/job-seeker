@@ -99,7 +99,7 @@ Your profile, preferences, writing style and history live in a local SQLite data
 |---|---|---|
 | `agent-browser` | `.agents/skills/browser-automation/scripts/browser.js` wrapper | Browser automation: open/close/goto/tabs via wrapper. Other commands (click, fill, snapshot) via `exec` passthrough |
 | `db` | `scripts/db.js` | Safe SQLite CLI. Reads local `jobseeker.db`, JSON output, read-only by default (`--write` for writes) |
-| `linkedin-warm-sourcing` | `scripts/linkedin-warm-sourcing.js` | Discover internal contacts, alumni, ex-colleagues, and recruiters at target companies |
+| `linkedin-warm-sourcing` | `.agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js` | Discover internal contacts, alumni, ex-colleagues, and recruiters at target companies |
 | `pipeline` | `scripts/pipeline.js` | Kanban board CLI for application tracking. Print board, move cards, view funnel, card details |
 | `dashboard` | `scripts/dashboard.js` | Local web dashboard. Serves at `http://localhost:7531`. The agent opens it at the end of a round |
 
@@ -174,14 +174,8 @@ scripts/                     # Automation scripts (browser via .agents/skills/br
   generate-cv.js             # CV generation (Markdown -> PDF)
   send-email.js              # Send emails via SMTP (nodemailer)
   social.js                  # users.data.social reader (used by dashboard)
-  linkedin-search.js         # Search LinkedIn posts for job openings
-  linkedin-easy-apply.js     # Search + apply to Easy Apply jobs
-  linkedin-warm-sourcing.js  # Discover internal contacts, alumni, ex-colleagues, recruiters
-  linkedin-invite.js         # Send LinkedIn connection requests
-  linkedin-send.js           # Send LinkedIn messages with optional attachments
-  linkedin-inbox.js          # LinkedIn inbox eval snippet
-  linkedin-upload.js         # LinkedIn file-upload eval snippet
   migrate-pg-to-sqlite.js    # One-shot Postgres -> SQLite migration
+  export-user-data.js        # Dump users.data JSON for site scripts (--profile input)
   templates/dashboard.html   # Dashboard UI template
 tests/browser/               # Vitest tests for browser wrapper
   01-syntax-config.test.mjs  # Config and syntax validation

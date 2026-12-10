@@ -33,7 +33,7 @@ const FIXTURE_PORT = 8799;
 // Import the module to get EXTRACT_JS, deriveRecruiterCategory, mapResultsToContacts.
 // The script guards main() with require.main === module, so requiring is safe.
 const { EXTRACT_JS, deriveRecruiterCategory, mapResultsToContacts } =
-  require(path.join(REPO_ROOT, 'scripts', 'linkedin-warm-sourcing.js'));
+  require(path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'sites', 'linkedin_com', 'scripts', 'linkedin-warm-sourcing.js'));
 
 // Import openAndEvalJSON from browser-helpers for reliable eval execution.
 // This chains open + eval in a single shell command, preventing session death

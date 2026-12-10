@@ -1,8 +1,8 @@
 {
   "skills": {
     "browser-automation": {
-      "commit": "04890dd51f6e25b3fbfbd34acb6be8bd03d24ce2",
-      "computedHash": "eb97c62ff1945d2fcfc1b54056b7350c5fc504c4308b2b24354884ada64038d8",
+      "commit": "7883dd14f418d6ca0874e66daa71829270d0a8b8",
+      "computedHash": "23f9ddbe30f2e8c8f59eac529aae7a930a04a592990bab78add839fbafbf482e",
       "skillPath": "browser-automation/SKILL.md",
       "source": "galiprandi/skills",
       "sourceType": "github"

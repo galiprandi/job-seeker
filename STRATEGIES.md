@@ -64,7 +64,7 @@ An existing employee at the company refers you internally. Your CV skips the ATS
 
 **When to use it:** whenever you have a contact or 2nd-degree connection at the company. It's the strategy with the best ROI.
 
-**Tools in this repo:** `linkedin-search.js` to find employees, `linkedin-invite.js` to connect (adaptable to other platforms)
+**Tools (browser-automation skill):** `linkedin-search.js`, `linkedin-invite.js` under `sites/linkedin_com/scripts/` (adaptable to other platforms)
 
 ---
 
@@ -102,7 +102,7 @@ Hola <Nombre>, vi tu post buscando <Role>. Trabajé en <proyecto relevante con m
 
 **When to use it:** when there's a post from the recruiter on any social network, or when you find a recruiter from a target company. Prioritize over 1-click apply.
 
-**Tools in this repo:** `linkedin-search.js` (find posts), `linkedin-invite.js` (connection request)
+**Tools (browser-automation skill):** `linkedin-search.js`, `linkedin-invite.js` under `sites/linkedin_com/scripts/`
 
 ---
 
@@ -166,7 +166,7 @@ Search for posts from recruiters/hiring managers on professional social networks
 
 **When to use it:** this is the default strategy for `apply` sessions. Maximum ROI per time invested.
 
-**Tools in this repo:** `linkedin-search.js` + `send-email.js` + `linkedin-invite.js` (adaptable to other platforms)
+**Tools:** `linkedin-search.js` + `linkedin-invite.js` (browser-automation skill) + `send-email.js` (this repo) — adaptable to other platforms
 
 ---
 
@@ -195,7 +195,7 @@ Send a connection request without a note, wait for acceptance, then send a perso
 
 **When to use it:** when there's no visible email but there is a profile on the social network. Second best option after combo #4.
 
-**Tools in this repo:** `linkedin-invite.js` (adaptable to other platforms)
+**Tools (browser-automation skill):** `linkedin-invite.js` under `sites/linkedin_com/scripts/` (adaptable to other platforms)
 
 ---
 
@@ -217,14 +217,14 @@ Apply with 1 click to jobs that have an "Easy Apply" / "Quick Apply" / "1-Click 
 
 **How to execute:**
 1. Search with filters: role keywords + location + Easy Apply + remote (according to user preferences)
-2. The `linkedin-easy-apply.js` script automates the entire flow (adaptable to other platforms with similar API)
+2. The `linkedin-easy-apply.js` script (browser-automation skill) automates the entire flow (adaptable to other platforms with similar API)
 3. Form answers are read from `users.data.form_answers` (DB)
 4. If a key is missing, the script skips the field (Gold Rule 5c)
 5. Register each application in DB
 
 **When to use it:** volume strategy. Combine with #4 for productive sessions. Not the best strategy alone, but the high volume compensates for the low response rate.
 
-**Tools in this repo:** `linkedin-easy-apply.js` (adaptable to other platforms)
+**Tools (browser-automation skill):** `linkedin-easy-apply.js` under `sites/linkedin_com/scripts/` (adaptable to other platforms)
 
 ---
 

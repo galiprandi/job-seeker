@@ -15,13 +15,13 @@ describe('browser.js syntax and help', () => {
   });
 
   it('linkedin-warm-sourcing.js has valid JavaScript syntax', () => {
-    const result = execSync('node -c scripts/linkedin-warm-sourcing.js', { cwd: REPO_ROOT, encoding: 'utf8' });
+    const result = execSync('node -c .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js', { cwd: REPO_ROOT, encoding: 'utf8' });
     expect(result).toBeDefined();
   });
 
   it('linkedin-warm-sourcing.js exits 2 without --company', () => {
     try {
-      execSync('node scripts/linkedin-warm-sourcing.js', { cwd: REPO_ROOT, encoding: 'utf8', stdio: 'pipe' });
+      execSync('node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js', { cwd: REPO_ROOT, encoding: 'utf8', stdio: 'pipe' });
       throw new Error('Expected exit code 2 but process exited successfully');
     } catch (err) {
       expect(err.status).toBe(2);
@@ -29,7 +29,7 @@ describe('browser.js syntax and help', () => {
   });
 
   it('linkedin-warm-sourcing.js --help exits 0', () => {
-    const result = execSync('node scripts/linkedin-warm-sourcing.js --help', { cwd: REPO_ROOT, encoding: 'utf8' });
+    const result = execSync('node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js --help', { cwd: REPO_ROOT, encoding: 'utf8' });
     expect(result).toContain('--company');
     expect(result).toContain('--role');
     expect(result).toContain('--json');

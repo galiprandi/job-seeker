@@ -10,16 +10,16 @@
  *
  * Usage:
  *   # Reply (text only)
- *   node scripts/linkedin-send.js --thread "2-XXXX==" --text "Hello"
+ *   node linkedin-send.js --thread "2-XXXX==" --text "Hello"
  *
  *   # Reply with attachment
- *   node scripts/linkedin-send.js --thread "2-XXXX==" --text "Here is my CV" --file /path/to/cv.pdf
+ *   node linkedin-send.js --thread "2-XXXX==" --text "Here is my CV" --file /path/to/cv.pdf
  *
  *   # New conversation (text only)
- *   node scripts/linkedin-send.js --recipient "ACoAA123" --text "Hi, nice to connect"
+ *   node linkedin-send.js --recipient "ACoAA123" --text "Hi, nice to connect"
  *
  *   # New conversation with attachment
- *   node scripts/linkedin-send.js --recipient "ACoAA123" --text "Here is my CV" --file /path/to/cv.pdf
+ *   node linkedin-send.js --recipient "ACoAA123" --text "Here is my CV" --file /path/to/cv.pdf
  *
  * Requires: browser open with LinkedIn tab (node .agents/skills/browser-automation/scripts/browser.js open "https://www.linkedin.com")
  *
@@ -36,8 +36,18 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const REPO_ROOT = path.resolve(__dirname, '..');
-const BROWSER_JS = path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'scripts', 'browser.js');
+const REPO_ROOT = process.cwd();
+
+function resolveBrowserJs() {
+  if (process.env.BROWSER_JS && fs.existsSync(process.env.BROWSER_JS)) return process.env.BROWSER_JS;
+  const candidates = [
+    path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'scripts', 'browser.js'),
+    path.join(__dirname, '..', '..', '..', 'scripts', 'browser.js'), // skills repo layout
+  ];
+  for (const c of candidates) if (fs.existsSync(c)) return c;
+  return candidates[0];
+}
+const BROWSER_JS = resolveBrowserJs();
 
 function fail(msg, code = 1) {
   console.error(`[linkedin-send] ${msg}`);
@@ -46,11 +56,11 @@ function fail(msg, code = 1) {
 
 function usage() {
   console.log(`Usage:
-  node scripts/linkedin-send.js --thread "2-XXXX==" --text "Hello"
-  node scripts/linkedin-send.js --thread "2-XXXX==" --text "Here is my CV" --file /path/to/cv.pdf
-  node scripts/linkedin-send.js --recipient "ACoAA123" --text "Hi, nice to connect"
-  node scripts/linkedin-send.js --recipient "ACoAA123" --text "Hi" --file /path/to/cv.pdf
-  node scripts/linkedin-send.js --tab linkedin --thread "2-XXXX==" --text "Hello"
+  node linkedin-send.js --thread "2-XXXX==" --text "Hello"
+  node linkedin-send.js --thread "2-XXXX==" --text "Here is my CV" --file /path/to/cv.pdf
+  node linkedin-send.js --recipient "ACoAA123" --text "Hi, nice to connect"
+  node linkedin-send.js --recipient "ACoAA123" --text "Hi" --file /path/to/cv.pdf
+  node linkedin-send.js --tab linkedin --thread "2-XXXX==" --text "Hello"
 
 Options:
   --thread <id>       Thread ID for reply (format: 2-XXXXX==)
@@ -87,7 +97,7 @@ function parseArgs() {
 
 function browserExec(cmd) {
   return execSync(`node ${BROWSER_JS} ${cmd}`, {
-    cwd: path.resolve(__dirname, '..'),
+    cwd: REPO_ROOT,
     encoding: 'utf8',
     timeout: 60000,
     stdio: 'pipe',

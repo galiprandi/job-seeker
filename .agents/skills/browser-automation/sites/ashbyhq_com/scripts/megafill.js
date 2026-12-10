@@ -1,4 +1,16 @@
+// Ashby mega-fill eval snippet — fills name/email/phone/links, yes-no groups,
+// checkboxes and generic textareas on an Ashby application form.
+//
+// Config contract: set window.__ASHBY_FILL__ before running, e.g.
+//   eval "window.__ASHBY_FILL__={name:'Jane Doe',email:'jane@x.com',phone:'+1...',
+//     linkedin:'https://linkedin.com/in/jane',github:'',website:'',location:'Argentina',
+//     bio:'<short professional bio>',k8s:'<k8s answer>',cloud:'<cloud answer>',
+//     links:'<urls answer>',why:'<motivation answer>'}"
+// Missing keys fall back to __PLACEHOLDER__ tokens — replace them via sed or
+// always provide the keys you need. Never commit real personal data here.
 (async () => {
+  const P = window.__ASHBY_FILL__ || {};
+  const V = (k, fb) => P[k] || fb;
   const setVal = (el, v) => {
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
@@ -9,8 +21,8 @@
   const filled = [], skipped = [];
   // system fields
   const sys = {
-    '_systemfield_name': 'Germán Aliprandi',
-    '_systemfield_email': 'galiprandi@gmail.com',
+    '_systemfield_name': V('name', '__CANDIDATE_NAME__'),
+    '_systemfield_email': V('email', '__CANDIDATE_EMAIL__'),
   };
   for (const [n,v] of Object.entries(sys)) {
     const el = document.querySelector(`[name="${n}"]`);
@@ -18,18 +30,18 @@
   }
   // phone (tel input)
   const tel = document.querySelector('input[type=tel]');
-  if (tel) { setVal(tel, '+5493816187329'); filled.push('phone'); }
+  if (tel) { setVal(tel, V('phone', '__CANDIDATE_PHONE__')); filled.push('phone'); }
   // linkedin-ish text input (UUID name, placeholder Type here)
   const uuidInputs = Array.from(document.querySelectorAll('input[type=text]')).filter(i => /^[0-9a-f-]{36}$/.test(i.name));
   for (const i of uuidInputs) {
     const label = (i.closest('[class*="fieldEntry"],div')?.innerText||'').slice(0,100);
-    if (/linkedin/i.test(label)) { setVal(i,'https://www.linkedin.com/in/german-aliprandi'); filled.push('linkedin'); }
-    else if (/github/i.test(label)) { setVal(i,'https://github.com/galiprandi'); filled.push('github'); }
-    else if (/website|portfolio|blog/i.test(label)) { setVal(i,'https://galiprandi.github.io'); filled.push('web'); }
+    if (/linkedin/i.test(label)) { setVal(i,V('linkedin','__CANDIDATE_LINKEDIN__')); filled.push('linkedin'); }
+    else if (/github/i.test(label)) { setVal(i,V('github','__CANDIDATE_GITHUB__')); filled.push('github'); }
+    else if (/website|portfolio|blog/i.test(label)) { setVal(i,V('website','__CANDIDATE_WEBSITE__')); filled.push('web'); }
   }
   // location autocomplete
   const loc = document.querySelector('input[placeholder*="typing" i], input[placeholder*="location" i]');
-  if (loc) { setVal(loc,'Argentina'); filled.push('loc:typed'); }
+  if (loc) { setVal(loc, V('location', '__CANDIDATE_LOCATION__')); filled.push('loc:typed'); }
   // yes/no button groups
   const entries = Array.from(document.querySelectorAll('[class*="fieldEntry"]'));
   for (const e of entries) {
@@ -56,17 +68,17 @@
     if (/consent|agree|privacy|terms|certif|accurate|acknowledg/i.test(lab) && !cb.checked) { cb.click(); filled.push('cb:'+lab.slice(0,30)); }
   }
   // textareas: fill empty ones with tailored generic answer
-  const taAnswer = 'Senior engineer and AI architect with 25 years of experience, currently leading AI strategy and SDLC transformation at NTT DATA. I build production AI agents (OpenAI API, MCP orchestration), design LLM evaluation pipelines, and standardize AI-assisted development workflows across engineering teams. AWS (Lambda, SQS, S3, RDS, CloudFormation), Kubernetes, Node.js (16y), Python, and modern AI tooling (Claude Code, Copilot, Cursor). English: professional working proficiency. Based in Argentina, remote.';
-  for (const ta of document.querySelectorAsList ? [] : document.querySelectorAll('textarea')) {
+  const taAnswer = V('bio', '__CANDIDATE_BIO__');
+  for (const ta of document.querySelectorAll('textarea')) {
     if (ta.name==='g-recaptcha-response') continue;
     const q = ((ta.closest('[class*="fieldEntry"]')||ta.parentElement.parentElement)?.innerText||'').slice(0,200);
     const cur = ta.value || '';
     if (!cur.trim()) {
       let ans = taAnswer;
-      if (/kubernetes|k8s/i.test(q)) ans = 'Production Kubernetes at NTT DATA and Cencosud: GitOps/Helm deploys, autoscaling, zero-downtime releases, incident response across multi-service platforms.';
-      else if (/aws|cloud|gcp|azure/i.test(q)) ans = 'AWS production: Lambda, SQS, S3, RDS, CloudFormation, IAM, CloudWatch. Serverless event pipelines and AI agent orchestration backends.';
-      else if (/linkedin|url|link|portfolio|github/i.test(q)) ans = 'https://www.linkedin.com/in/german-aliprandi | https://github.com/galiprandi | https://galiprandi.github.io';
-      else if (/why|interest|motivat|tell us|cover|about you/i.test(q)) ans = 'I want to work on AI systems that ship to production, not slide decks. For 25 years I have built software; for the last 3 I have led AI adoption inside a global consultancy, which taught me where AI actually creates value and where it fails. This role sits exactly at that intersection.';
+      if (/kubernetes|k8s/i.test(q)) ans = V('k8s', taAnswer);
+      else if (/aws|cloud|gcp|azure/i.test(q)) ans = V('cloud', taAnswer);
+      else if (/linkedin|url|link|portfolio|github/i.test(q)) ans = V('links', taAnswer);
+      else if (/why|interest|motivat|tell us|cover|about you/i.test(q)) ans = V('why', taAnswer);
       setVal(ta, ans); filled.push('ta:'+q.slice(0,35));
     }
   }

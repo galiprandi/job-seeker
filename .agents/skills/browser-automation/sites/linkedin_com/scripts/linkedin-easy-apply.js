@@ -3,20 +3,24 @@
  * linkedin-easy-apply.js — Search and apply to LinkedIn Easy Apply jobs automatically.
  *
  * Uses agent-browser via the browser.js wrapper (session must be open first).
- * Searches for jobs, clicks Easy Apply, fills forms with data from DB,
- * submits applications, and registers them in DB.
+ * Searches for jobs, clicks Easy Apply, fills forms from the candidate profile,
+ * submits applications, and prints results as JSON for the caller to register.
+ *
+ * Portable: run from the consuming repo root (where agent-browser.json lives) or
+ * set BROWSER_JS=/abs/path/to/browser.js. No database access.
  *
  * Usage:
  *   node .agents/skills/browser-automation/scripts/browser.js open "https://www.linkedin.com"   # ensure session
- *   node scripts/linkedin-easy-apply.js                          # keywords from DB profile
- *   node scripts/linkedin-easy-apply.js --keywords '"AI Engineer" OR "GenAI"'
- *   node scripts/linkedin-easy-apply.js --max 5                  # limit to 5 jobs
- *   node scripts/linkedin-easy-apply.js --dry-run                # list jobs without applying
- *   node scripts/linkedin-easy-apply.js --session apply-1         # use a specific browser session
+ *   node linkedin-easy-apply.js --profile users-data.json
+ *   node linkedin-easy-apply.js --profile users-data.json --keywords '"AI Engineer" OR "GenAI"'
+ *   node linkedin-easy-apply.js --profile users-data.json --max 5 --dry-run
+ *   node linkedin-easy-apply.js --profile users-data.json --session apply-1
  *
  * Flags:
- *   --keywords <q>   Search keywords (default: derived from DB profile.title + profile.skills)
- *   --location <loc> Location filter (default: derived from DB job_preferences.location or personal_info.country)
+ *   --profile <file> JSON file: users.data export (profile, personal_info,
+ *                   job_preferences, form_answers) — required
+ *   --keywords <q>   Search keywords (default: derived from profile.title + profile.skills)
+ *   --location <loc> Location filter (default: derived from job_preferences.location or personal_info.country)
  *   --max <n>        Max jobs to apply (default: 10)
  *   --dry-run        List matching jobs without applying
  *   --json           Output results as JSON
@@ -30,6 +34,7 @@
 'use strict';
 
 const { execSync, execFileSync } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 
 // --- Helpers ---
@@ -61,12 +66,21 @@ function splitArgs(s) {
   return out;
 }
 
+function resolveBrowserJs() {
+  if (process.env.BROWSER_JS && fs.existsSync(process.env.BROWSER_JS)) return process.env.BROWSER_JS;
+  const candidates = [
+    path.resolve(process.cwd(), '.agents/skills/browser-automation/scripts/browser.js'),
+    path.resolve(__dirname, '..', '..', '..', 'scripts', 'browser.js'), // skills repo layout
+  ];
+  for (const c of candidates) if (fs.existsSync(c)) return c;
+  return candidates[0];
+}
+const BROWSER_JS = resolveBrowserJs();
+
 function cli(args, timeout = 30000) {
-  const sessionFlag = SESSION !== 'default' ? `-s=${SESSION} ` : '';
   try {
-    const wrapper = require('path').resolve(__dirname, '../.agents/skills/browser-automation/scripts/browser.js');
     const sessionArgs = SESSION !== 'default' ? ['--session', SESSION] : [];
-    return execFileSync('node', [wrapper, 'exec', ...sessionArgs, ...splitArgs(args)], {
+    return execFileSync('node', [BROWSER_JS, 'exec', ...sessionArgs, ...splitArgs(args)], {
       encoding: 'utf-8',
       timeout,
       cwd: process.cwd(),
@@ -76,14 +90,79 @@ function cli(args, timeout = 30000) {
   }
 }
 
-// Use helpers from lib/ for resilient browser operations
-const {
-  goto: helperGoto,
-  evalJSON,
-  waitFor,
-  dbQuery,
-  dbWrite,
-} = require('../lib/browser-helpers');
+// --- Local browser helpers (portable, no external deps) ---
+
+function parseEvalOutput(out) {
+  try {
+    const env = JSON.parse(out);
+    if (env && env.success === true && env.data && 'result' in env.data) {
+      return { ok: true, result: env.data.result };
+    }
+    if (env && env.success === false) return { ok: false, result: null };
+  } catch { /* not JSON — fall through */ }
+  const m = out.match(/### Result\n([\s\S]*?)(?:\n###|$)/);
+  if (m) {
+    let raw = m[1].trim();
+    try { raw = JSON.parse(raw); } catch { raw = raw.replace(/^"|"$/g, ''); }
+    return { ok: true, result: raw };
+  }
+  const lines = out.split('\n').map((l) => l.trim()).filter(Boolean);
+  const last = lines[lines.length - 1];
+  if (last === undefined) return { ok: false, result: null };
+  try { return { ok: true, result: JSON.parse(last) }; } catch { return { ok: true, result: last }; }
+}
+
+function evalJSON(code, opts = {}) {
+  const b64 = Buffer.from(code, 'utf8').toString('base64');
+  const sessionArgs = SESSION !== 'default' ? ['--session', SESSION] : [];
+  let out;
+  try {
+    out = execFileSync('node', [BROWSER_JS, 'exec', ...sessionArgs, 'eval', '--json', '-b', b64], {
+      encoding: 'utf-8', timeout: 30000, cwd: process.cwd(),
+    });
+  } catch (e) {
+    out = e.stdout || '';
+  }
+  const { ok, result } = parseEvalOutput(out);
+  if (!ok || result === undefined || result === null) return null;
+  if (typeof result === 'string') {
+    try { return JSON.parse(result); } catch { return result; }
+  }
+  return result;
+}
+
+function waitFor(conditionCode, opts = {}) {
+  const timeout = opts.timeout || 10000;
+  const interval = opts.interval || 500;
+  const code = `(async function(){
+    const start = Date.now();
+    while (Date.now() - start < ${timeout}) {
+      try {
+        const result = ${conditionCode};
+        if (result) return JSON.stringify(result);
+      } catch(e) {}
+      await new Promise(r => setTimeout(r, ${interval}));
+    }
+    return 'timeout';
+  })()`;
+  const result = evalJS(code);
+  return result !== null && result !== 'timeout';
+}
+
+function evalJS(code) {
+  const b64 = Buffer.from(code, 'utf8').toString('base64');
+  const sessionArgs = SESSION !== 'default' ? ['--session', SESSION] : [];
+  let out;
+  try {
+    out = execFileSync('node', [BROWSER_JS, 'exec', ...sessionArgs, 'eval', '--json', '-b', b64], {
+      encoding: 'utf-8', timeout: 30000, cwd: process.cwd(),
+    });
+  } catch (e) {
+    out = e.stdout || '';
+  }
+  const { ok, result } = parseEvalOutput(out);
+  return ok ? (typeof result === 'string' ? result : JSON.stringify(result)) : null;
+}
 
 function snapshot() {
   const raw = cli('snapshot -i');
@@ -111,21 +190,8 @@ function press(key) {
 }
 
 function goto(url) {
-  helperGoto(url, { session: SESSION });
-}
-
-function loadAuthState() {
-  try {
-    const wrapper = require('path').resolve(__dirname, '../.agents/skills/browser-automation/scripts/browser.js');
-    execSync(`node "${wrapper}" load-state`, {
-      encoding: 'utf-8',
-      timeout: 10000,
-      cwd: path.dirname(__dirname), // Use repo root, not scripts/ dir
-    });
-    console.log('[apply] Auth state loaded from .browser-profile/auth-state.json');
-  } catch (e) {
-    console.warn('[apply] Failed to load auth state (may be first run):', e.message);
-  }
+  // execFileSync path: no shell quoting — pass the URL as one splitArgs token.
+  cli(`navigate ${JSON.stringify(url)}`, 30000);
 }
 
 function extractRef(text, pattern) {
@@ -133,16 +199,30 @@ function extractRef(text, pattern) {
   return match ? match[1] : null;
 }
 
-// --- DB data loader ---
+// --- Profile loader ---
+// --profile <file.json>: a users.data-style export with keys
+//   profile, personal_info, job_preferences, form_answers.
+// Missing keys degrade to {} (fields are skipped, never invented).
+
+let PROFILE_PATH = null;
 
 function loadUserData() {
-  const userId = parseInt(process.env.USER_ID || '1', 10);
-  const row = dbQuery(`SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.personal_info') AS personal, json_extract(data,'$.job_preferences') AS prefs, json_extract(data,'$.form_answers') AS form_answers FROM users WHERE id = ${userId}`)[0];
+  if (!PROFILE_PATH) {
+    console.error('Error: --profile <file.json> is required (users.data export).');
+    process.exit(2);
+  }
+  const resolved = path.isAbsolute(PROFILE_PATH) ? PROFILE_PATH : path.resolve(process.cwd(), PROFILE_PATH);
+  if (!fs.existsSync(resolved)) {
+    console.error(`Error: --profile file not found: ${resolved}`);
+    process.exit(2);
+  }
+  const data = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+  const inner = data && typeof data === 'object' && data.data && typeof data.data === 'object' ? data.data : data;
   return {
-    profile: row?.profile || {},
-    personal: row?.personal || {},
-    prefs: row?.prefs || {},
-    formAnswers: row?.form_answers || {},
+    profile: inner.profile || {},
+    personal: inner.personal_info || inner.personal || {},
+    prefs: inner.job_preferences || inner.prefs || {},
+    formAnswers: inner.form_answers || inner.formAnswers || {},
   };
 }
 
@@ -1184,6 +1264,7 @@ function main() {
     else if (args[i] === '--json') jsonOutput = true;
     else if (args[i] === '--session' && args[i + 1]) { SESSION = args[i + 1]; i++; }
     else if (args[i] === '--job-url' && args[i + 1]) { jobUrl = args[i + 1]; i++; }
+    else if (args[i] === '--profile' && args[i + 1]) { PROFILE_PATH = args[i + 1]; i++; }
   }
 
   // Load user data and form answers from DB
@@ -1215,11 +1296,6 @@ function main() {
   // location/f_WT params — they are ignored anyway. f_AL (Easy Apply) and
   // sortBy=DD still work. Location is filtered client-side per card.
   const searchUrl = `https://www.linkedin.com/jobs/search-results/?keywords=${encodedKeywords}&f_AL=true${expFilter}&sortBy=DD`;
-
-  // Load auth state to maintain LinkedIn session
-  // Skipped: state-load hangs in current agent-browser version.
-  // Session is already active via browser.js open, so auth state is not needed.
-  // loadAuthState();
 
   // Direct single-job mode: skip search entirely
   if (jobUrl) {
@@ -1263,10 +1339,6 @@ function main() {
         results.push({ ...job, ...result });
         if (result.status === 'applied') {
           console.log('APPLIED');
-          const safeCompany = job.company.replace(/'/g, "''");
-          const safeRole = job.role.replace(/'/g, "''");
-          const safeUrl = job.url.replace(/'/g, "''");
-          dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '${safeCompany}', '${safeRole}', '${safeUrl}', 'applied', strftime('%Y-%m-%dT%H:%M:%fZ','now'), '{"source": "linkedin_easy_apply", "match": "direct_url"}')`);
         } else {
           console.log(`FAILED: ${result.error || result.status}`);
         }
@@ -1425,11 +1497,6 @@ function main() {
     switch (result.status) {
       case 'applied':
         console.log('APPLIED');
-        // Register in DB
-        const safeCompany = job.company.replace(/'/g, "''");
-        const safeRole = job.role.replace(/'/g, "''");
-        const safeUrl = (job.url || '').replace(/'/g, "''");
-        dbWrite(`INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (${process.env.USER_ID || 1}, 'linkedin', '${safeCompany}', '${safeRole}', '${safeUrl}', 'applied', strftime('%Y-%m-%dT%H:%M:%fZ','now'), '{"source": "linkedin_easy_apply", "match": "title_pass"}')`);
         break;
       case 'captcha':
         console.log('CAPTCHA - STOPPING');

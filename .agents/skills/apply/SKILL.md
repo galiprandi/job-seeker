@@ -37,22 +37,22 @@ The user says `apply` (or variants: "apply to N jobs", "postulate", "search jobs
 
 ### 1. Search jobs
 
-**Preferred: use the automation script** (see AGENTS.md "Scripts de automatizacion"):
+**Preferred: use the automation script** from the browser-automation skill:
 
 ```bash
+# Export candidate data once per round (feeds --profile to the site scripts)
+node scripts/export-user-data.js --out /tmp/users-data.json
+
 # Dry-run first to see what's available
-node scripts/linkedin-easy-apply.js --dry-run --max 15
+node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-easy-apply.js \
+  --profile /tmp/users-data.json --dry-run --max 15
 
-# Apply to top N jobs
-node scripts/linkedin-easy-apply.js --max 10
-
-# Run in a specific browser session (for parallel execution with other agents)
-# Sessions are implicit in agent-browser — just pass --session apply-1 to every command
-# Then run the script with --session:
-node scripts/linkedin-easy-apply.js --max 10 --session apply-1
+# Apply to top N jobs (JSON output → register results in DB, see below)
+node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-easy-apply.js \
+  --profile /tmp/users-data.json --max 10 --json
 ```
 
-The script handles: search with Easy Apply filter, **title filtering** (only applies to tech roles — a job must match a tech keyword and not hit the blocklist of non-tech roles like attorney/sales/tutor/support; extendable via `job_preferences.avoid` in DB), form filling with standard answers, radio/combobox/checkbox handling, DB registration, and captcha detection (stops on captcha). The `--session` flag allows running in parallel with other agents by using an attached session instead of the default one.
+The script handles: search with Easy Apply filter, **title filtering** (only applies to tech roles — a job must match a tech keyword and not hit the blocklist of non-tech roles like attorney/sales/tutor/support; extendable via `job_preferences.avoid` in DB), form filling with standard answers, radio/combobox/checkbox handling, and captcha detection (stops on captcha). It does NOT write to the DB — it prints results as JSON; the agent registers each `applied` entry in `applications` (platform `linkedin`, status `applied`). The `--session` flag allows running in parallel with other agents by using an attached session instead of the default one.
 
 **Manual fallback** (when script fails or forms have complex open-ended questions):
 
@@ -84,7 +84,8 @@ For each selected position, before submitting a cold application:
 
 1. **Run warm sourcing discovery:**
    ```bash
-   node scripts/linkedin-warm-sourcing.js --company "<Company>" --role "<Role>" --json
+   node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js \
+     --company "<Company>" --role "<Role>" --profile /tmp/users-data.json --json
    ```
 2. **If an internal contact, alumni, or ex-colleague is found:**
    - Prioritize **Strategy #1 (Internal Referral)** over cold apply.
@@ -207,39 +208,51 @@ All personal data lives in the DB, never in scripts or docs. The agent and scrip
 
 ## Script reference
 
-### `scripts/linkedin-easy-apply.js` -- Apply via Easy Apply
+### `linkedin-easy-apply.js` (browser-automation skill) -- Apply via Easy Apply
 
-Searches jobs with Easy Apply filter, clicks, fills forms with standard answers, submits, registers in DB.
+Path: `.agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-easy-apply.js`
+
+Searches jobs with Easy Apply filter, clicks, fills forms with standard answers, submits. Prints results as JSON (`--json`); the agent registers `applied` entries in DB.
 
 ```bash
+PROFILE=/tmp/users-data.json   # node scripts/export-user-data.js --out $PROFILE
+EA=.agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-easy-apply.js
+
 # Apply to the first 10 jobs (default)
-node scripts/linkedin-easy-apply.js
+node $EA --profile $PROFILE
 
 # Keywords custom + limit
-node scripts/linkedin-easy-apply.js --keywords '"<Role>" OR "<Skill>"' --max 5
+node $EA --profile $PROFILE --keywords '"<Role>" OR "<Skill>"' --max 5
 
 # List only, don't apply
-node scripts/linkedin-easy-apply.js --dry-run
+node $EA --profile $PROFILE --dry-run
 
-# Output JSON
-node scripts/linkedin-easy-apply.js --json
+# Output JSON (for DB registration)
+node $EA --profile $PROFILE --json
+
+# Single job by URL
+node $EA --profile $PROFILE --job-url "https://www.linkedin.com/jobs/view/<id>/"
 ```
 
-**Flags:** `--keywords <q>` (default: derived from DB profile.title + profile.skills), `--location <loc>` (default: from DB job_preferences.location), `--max <n>` (default 10), `--dry-run`, `--json`, `--session <name>` (for parallel execution)
-**Auto-fill:** all values are read from `users.data.form_answers` (DB). The script fills: years of experience per tech, language level, location, current company, LinkedIn URL, salary, availability, GenAI tools, AWS, etc. Radios: Yes for skills, No for disability/sponsorship (configurable values in DB). Comboboxes: English/Spanish level, seniority (from DB).
+**Flags:** `--profile <file>` (required, users.data export), `--keywords <q>` (default: derived from profile.title + profile.skills), `--location <loc>` (default: from job_preferences.location), `--max <n>` (default 10), `--dry-run`, `--json`, `--job-url <url>`, `--session <name>` (for parallel execution)
+**Auto-fill:** all values are read from `form_answers` in the profile export. The script fills: years of experience per tech, language level, location, current company, LinkedIn URL, salary, availability, GenAI tools, AWS, etc. Radios: Yes for skills, No for disability/sponsorship. Comboboxes: English/Spanish level, seniority.
 **Captcha:** detects and stops with exit 1 + message. Never attempts to solve.
-**DB:** registers each application with `platform='linkedin'`, `status='applied'`.
+**DB:** the script does not touch the DB. Register each `status:"applied"` result: `INSERT INTO applications (user_id, platform, company, role, url, status, applied_at, data) VALUES (<id>, 'linkedin', '<company>', '<role>', '<url>', 'applied', strftime('%Y-%m-%dT%H:%M:%fZ','now'), json('{"source":"linkedin_easy_apply"}'))`.
 
-### `scripts/linkedin-search.js` -- Search posts for job openings
+### `linkedin-search.js` (browser-automation skill) -- Search posts for job openings
+
+Path: `.agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-search.js`
 
 Searches LinkedIn posts, extracts author + vanity + email + content preview. Filters by relevance (AI/ML keywords) and dedupes.
 
 ```bash
+LS=.agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-search.js
+
 # Basic search (human-readable output)
-node scripts/linkedin-search.js '"<Role>" "hiring" <Region>'
+node $LS '"<Role>" "hiring" <Region>'
 
 # Search with more scrolls and JSON output (to pipe to other scripts)
-node scripts/linkedin-search.js '"<Role>" "<City>" "hiring"' --scroll 3 --json
+node $LS '"<Role>" "<City>" "hiring"' --scroll 3 --json
 
 # Validated queries:
 #   '"<Role>" "hiring" <Region>'               (most productive)

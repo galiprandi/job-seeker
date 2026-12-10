@@ -8,9 +8,9 @@
  *
  * Usage:
  *   node .agents/skills/browser-automation/scripts/browser.js open "https://www.linkedin.com"   # ensure session
- *   node scripts/linkedin-search.js '"<Your Role>" "hiring" <Region>'
- *   node scripts/linkedin-search.js '"<Your Role>" "hiring" <Region>' --scroll 3
- *   node scripts/linkedin-search.js '"<Your Role>" "<Your City>" "hiring"' --json
+ *   node linkedin-search.js '"<Your Role>" "hiring" <Region>'
+ *   node linkedin-search.js '"<Your Role>" "hiring" <Region>' --scroll 3
+ *   node linkedin-search.js '"<Your Role>" "<Your City>" "hiring"' --json
  *
  * Flags:
  *   --scroll <n>   Number of times to scroll down for more results (default: 2)
@@ -25,10 +25,21 @@
 'use strict';
 
 const { execSync } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 
-const REPO_ROOT = path.resolve(__dirname, '..');
-const BROWSER_JS = path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'scripts', 'browser.js');
+const REPO_ROOT = process.cwd();
+
+function resolveBrowserJs() {
+  if (process.env.BROWSER_JS && fs.existsSync(process.env.BROWSER_JS)) return process.env.BROWSER_JS;
+  const candidates = [
+    path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'scripts', 'browser.js'),
+    path.join(__dirname, '..', '..', '..', 'scripts', 'browser.js'), // skills repo layout
+  ];
+  for (const c of candidates) if (fs.existsSync(c)) return c;
+  return candidates[0];
+}
+const BROWSER_JS = resolveBrowserJs();
 
 let SESSION = 'default';
 
@@ -57,71 +68,59 @@ function sleep(ms) {
   execSync(`sleep ${ms / 1000}`);
 }
 
-function extractPosts(snap) {
-  const posts = [];
-  const lines = snap.split('\n');
-
-  let currentAuthor = null;
-  let currentVanity = null;
-  let currentContent = [];
-  let currentEmail = null;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-
-    // Author: `[button] "Open control menu for post by <name>"` (agent-browser)
-    // or legacy `button "Open control menu for post by <name>"`.
-    const authorMatch = line.match(/\[button\] "Open control menu for post by (.+?)"/)
-      || line.match(/button "Open control menu for post by (.+?)"/);
-    if (authorMatch) {
-      if (currentAuthor) {
-        posts.push({
-          author: currentAuthor,
-          vanity: currentVanity,
-          email: currentEmail,
-          content: currentContent.join(' ').substring(0, 500),
-        });
-      }
-      currentAuthor = authorMatch[1];
-      currentVanity = null;
-      currentContent = [];
-      currentEmail = null;
-      continue;
+// Eval-based extractor: LinkedIn obfuscates class names and `snapshot -i`
+// omits post body text, so DOM parsing of the snapshot no longer works.
+// Anchor on the "Open control menu for post by X" button (stable aria name),
+// climb to the post container, and pull author/vanity/text/email from it.
+const EXTRACT_EVAL = String.raw`(function(){
+  var btns=[].slice.call(document.querySelectorAll('button')).filter(function(b){
+    return /open control menu for post by/i.test((b.getAttribute('aria-label')||'')+' '+(b.textContent||''));
+  });
+  var out=[];
+  btns.forEach(function(b){
+    var m=((b.getAttribute('aria-label')||'')+' '+(b.textContent||'')).match(/open control menu for post by\s+(.+?)\s*$/i);
+    var author=m?m[1].trim():'';
+    // climb until the container grows into the whole feed (>1200 chars or >10 children)
+    var el=b,post=null;
+    for(var i=0;i<10&&el;i++){
+      el=el.parentElement; if(!el)break;
+      var t=(el.innerText||'').length, k=el.children.length;
+      if(t>1200||k>10){ if(post)break; else break; }
+      post=el;
     }
-
-    // Profile URL: --urls output embeds hrefs; match any form.
-    const urlMatch = line.match(/https:\/\/www\.linkedin\.com\/in\/([^/\s"')]+)\/?/);
-    if (urlMatch && !currentVanity) {
-      currentVanity = urlMatch[1];
-      continue;
-    }
-
-    // Email: "mailto:" or "- url: mailto:<email>"
-    const emailMatch = line.match(/mailto:([^\s"]+)/);
-    if (emailMatch) {
-      currentEmail = emailMatch[1];
-      continue;
-    }
-
-    // Content: legacy "- text: ..." or agent-browser generic/static text nodes
-    const textMatch = line.match(/^\s*- text: (.+)/)
-      || line.match(/\[(?:generic|StaticText|text)\] "(.+)"/);
-    if (textMatch && currentAuthor) {
-      currentContent.push(textMatch[1]);
-    }
-  }
-
-  // Last post
-  if (currentAuthor) {
-    posts.push({
-      author: currentAuthor,
-      vanity: currentVanity,
-      email: currentEmail,
-      content: currentContent.join(' ').substring(0, 500),
+    if(!post) return;
+    var box=post;
+    var vanity=null;
+    var a=box.querySelector('a[href*="/in/"]');
+    if(a){var mm=a.href.match(/\/in\/([^/?]+)/); if(mm)vanity=mm[1];}
+    var email=null;
+    var mail=box.querySelector('a[href^="mailto:"]');
+    if(mail)email=mail.href.replace('mailto:','');
+    var lines=(box.innerText||'').split('\n').map(function(l){return l.trim()}).filter(function(l){
+      return l && !/^(like|comment|repost|send|follow|reaction|open control|\d+[smhdwy]\b|·| promoted|suggested)/i.test(l) && l.length>2;
     });
-  }
+    var content=lines.join(' ').substring(0,500);
+    if(author||content)out.push({author:author,vanity:vanity,email:email,content:content});
+  });
+  return JSON.stringify(out);
+})()`;
 
-  return posts;
+function parseEvalEnvelope(out) {
+  try {
+    const env = JSON.parse(out);
+    const r = env && env.data ? env.data.result : undefined;
+    if (typeof r === 'string') { try { return JSON.parse(r); } catch { return r; } }
+    return r;
+  } catch {
+    return null;
+  }
+}
+
+function evalExtractPosts() {
+  const b64 = Buffer.from(EXTRACT_EVAL, 'utf8').toString('base64');
+  const out = cli(`eval --json -b ${b64}`);
+  const parsed = parseEvalEnvelope(out);
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 function filterRelevant(posts, keywords) {
@@ -155,7 +154,7 @@ function dedupe(posts) {
 function main() {
   const args = process.argv.slice(2);
   if (args.length === 0) {
-    console.error('Usage: node scripts/linkedin-search.js "<keywords>" [--scroll <n>] [--json]');
+    console.error('Usage: node linkedin-search.js "<keywords>" [--scroll <n>] [--json]');
     process.exit(2);
   }
 
@@ -181,14 +180,12 @@ function main() {
 
   // Collect posts from initial load + scrolls
   let allPosts = [];
-  let snap = snapshot();
-  allPosts.push(...extractPosts(snap));
+  allPosts.push(...evalExtractPosts());
 
   for (let i = 0; i < scrollCount; i++) {
     scroll(5000);
     sleep(3000);
-    snap = snapshot();
-    allPosts.push(...extractPosts(snap));
+    allPosts.push(...evalExtractPosts());
   }
 
   // Dedupe and filter
