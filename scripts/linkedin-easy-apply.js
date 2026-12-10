@@ -45,12 +45,28 @@ function normalizeSnap(snap) {
   }).join('\n');
 }
 
+// Quote-aware arg splitter: `args.split(' ')` broke every fill/type/select
+// whose value contained spaces (location, school, headline...). Double quotes
+// group args; \" inside quotes unescapes to a literal quote.
+function splitArgs(s) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q && c === '\\' && s[i + 1] === '"') { cur += '"'; i++; continue; }
+    if (c === '"') { q = !q; continue; }
+    if (!q && /\s/.test(c)) { if (cur) { out.push(cur); cur = ''; } continue; }
+    cur += c;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 function cli(args, timeout = 30000) {
   const sessionFlag = SESSION !== 'default' ? `-s=${SESSION} ` : '';
   try {
     const wrapper = require('path').resolve(__dirname, '../.agents/skills/browser-automation/scripts/browser.js');
     const sessionArgs = SESSION !== 'default' ? ['--session', SESSION] : [];
-    return execFileSync('node', [wrapper, 'exec', ...sessionArgs, ...args.split(' ')], {
+    return execFileSync('node', [wrapper, 'exec', ...sessionArgs, ...splitArgs(args)], {
       encoding: 'utf-8',
       timeout,
       cwd: process.cwd(),
@@ -295,8 +311,28 @@ function applyToJob(jobRef, userData) {
   }
   sleep(5000);
 
+  // Early bail: a real Easy Apply flow opens a dialog. If nothing opened
+  // (external ATS redirect, "Review job post" interstitial, unsupported
+  // flow) don't burn the step budget on a page that has no form.
+  {
+    let opened = snapshot().includes('- dialog');
+    if (!opened) {
+      sleep(3000);
+      opened = snapshot().includes('- dialog');
+    }
+    if (!opened) {
+      const curUrl = evalJSON('location.href', { session: SESSION });
+      if (typeof curUrl === 'string' && curUrl && !curUrl.includes('linkedin.com')) {
+        return { status: 'external_redirect', error: `apply left LinkedIn (${curUrl})` };
+      }
+      return { status: 'no_dialog', error: 'apply dialog did not open (external ATS or unsupported flow)' };
+    }
+  }
+
   let steps = 0;
   const maxSteps = 15;
+  let submitClicked = false;
+  let noDialogSteps = 0;
 
   while (steps < maxSteps) {
     steps++;
@@ -327,6 +363,17 @@ function applyToJob(jobRef, userData) {
     // Check for captcha
     if (snap.toLowerCase().includes('captcha') || snap.toLowerCase().includes('security check')) {
       return { status: 'captcha', error: 'Captcha detected. Agent must stop and ask user.' };
+    }
+
+    // Bail if the dialog vanished before submit was clicked (external-ATS
+    // handoff, LinkedIn closing the modal). After submit the confirmation
+    // page may legitimately lack a dialog, so only bail pre-submit.
+    if (!snap.includes('- dialog')) {
+      if (!submitClicked && ++noDialogSteps >= 3) {
+        return { status: 'no_dialog', error: 'apply dialog closed before submission' };
+      }
+    } else {
+      noDialogSteps = 0;
     }
 
     // Fill required text fields
@@ -854,22 +901,29 @@ function applyToJob(jobRef, userData) {
     // DOM fallback: required radiogroups not visible in snapshot (e.g. custom fieldsets)
     const radioResult = evalJSON(`(function(){
       const answered = [];
-      const groups = document.querySelectorAll('fieldset, [role="radiogroup"], [data-test-form-builder-radio-button-form-component]');
+      const handled = new Set();
+      const groups = document.querySelectorAll('fieldset, [role="radiogroup"], [data-test-form-builder-radio-button-form-component], .fb-form-element');
       for (const g of groups) {
-        const radios = g.querySelectorAll('input[type="radio"]');
+        const radios = [...g.querySelectorAll('input[type="radio"]')].filter(r => !handled.has(r));
         if (!radios.length) continue;
-        if (g.querySelector('input[type="radio"]:checked')) continue;
-        const legend = (g.querySelector('legend')?.textContent || g.getAttribute('aria-label') || g.closest('.fb-form-element')?.querySelector('label,legend')?.textContent || '').trim().toLowerCase();
-        const labels = [...radios].map(r => (r.closest('label')?.textContent || r.value || '').trim());
+        radios.forEach(r => handled.add(r));
+        if (radios.some(r => r.checked)) continue;
+        const legend = (g.querySelector('legend')?.textContent || g.getAttribute('aria-label') || g.closest('.fb-form-element')?.querySelector('label,legend')?.textContent || g.innerText?.split('\\n')[0] || '').trim().toLowerCase();
+        const labels = radios.map(r => (r.closest('label')?.textContent || r.value || r.getAttribute('aria-label') || '').trim());
         let pick = labels.findIndex(l => /^yes|sí$|si$|sim$/i.test(l));
-        if (/sponsor|visa|authorized|citizen|clearance|disab|relative|government|residen|work in (the )?(us|usa|canada|eu|uk)|authorized to work/i.test(legend)) {
+        if (/sponsor|visa|authorized|citizen|clearance|disab|relative|government|residen|work in (the )?(us|usa|canada|eu|uk)|authorized to work|18 years|older than/i.test(legend)) {
           const noIdx = labels.findIndex(l => /^no|não|non$/i.test(l));
           if (noIdx >= 0) pick = noIdx;
         }
         if (pick < 0) pick = 0;
         const r = radios[pick];
-        r.click();
+        // Native inputs are often visually hidden — click the label wrapper
+        // when present so LinkedIn's UI state actually toggles.
+        const clickTarget = r.closest('label') || r;
+        clickTarget.click();
+        r.checked = true;
         r.dispatchEvent(new Event('change', {bubbles:true}));
+        r.dispatchEvent(new Event('input', {bubbles:true}));
         answered.push({legend: legend.substring(0,50), picked: labels[pick]});
       }
       return JSON.stringify(answered);
@@ -902,7 +956,7 @@ function applyToJob(jobRef, userData) {
       });
       return JSON.stringify(done);
     })()`, { session: SESSION });
-    const selArr = (() => { try { return JSON.parse(selRes || '[]'); } catch(e) { console.error('[apply] select parse failed:', (e.message||'').slice(0,200)); return []; } })();
+    const selArr = Array.isArray(selRes) ? selRes : (() => { try { return JSON.parse(selRes || '[]'); } catch(e) { console.error('[apply] select parse failed:', (e.message||'').slice(0,200)); return []; } })();
     if (selArr.length) {
       process.stdout.write(`[selects ${JSON.stringify(selArr)}] `);
       sleep(1000);
@@ -941,7 +995,8 @@ function applyToJob(jobRef, userData) {
     };
     // Detect on the DIALOG only — page-level text (e.g. carousel "Siguiente") must
     // not select the branch, and LinkedIn also renders a bare "Revisar" button.
-    if (dialogSnap.match(/button "(?:Submit application|Enviar solicitud|Presentar solicitud)"/)) {
+    const isSubmitBtn = !!dialogSnap.match(/button "(?:Submit application|Enviar solicitud|Presentar solicitud)"/);
+    if (isSubmitBtn) {
       actionRef = findBtn('(?:Submit application|Enviar solicitud|Presentar solicitud)');
     } else if (dialogSnap.match(/button "(?:Review(?: your application)?|Revisar(?: tu solicitud)?|Revisa tu solicitud)"/)) {
       actionRef = findBtn('(?:Review(?: your application)?|Revisar(?: tu solicitud)?|Revisa tu solicitud)');
@@ -951,17 +1006,24 @@ function applyToJob(jobRef, userData) {
 
     if (actionRef) {
       process.stdout.write(`actionRef=${actionRef} `);
+      if (isSubmitBtn) submitClicked = true;
       click(actionRef);
       sleep(3000);
     } else {
       process.stdout.write('NO ACTION REF ');
       // Try eval-based click as fallback
       const evalClick = evalJSON(`(function(){
-        const btns = document.querySelectorAll('button');
-        let disabledFound = null;
-        for (const b of btns) {
-          const text = b.textContent.trim();
-          if (text.includes('Revisar') || text.includes('Review') || text.includes('Enviar') || text.includes('Submit') || text.includes('Siguiente') || text.includes('Next')) {
+        // Scope to the apply dialog first — page-level buttons (carousels,
+        // messaging widgets) can share labels like "Next"/"Review". Fall back
+        // to the whole document if the scoped button isn't actionable.
+        const scopes = [document.querySelector('[role="dialog"]'), document.querySelector('[class*="artdeco-modal"]'), document];
+        const labelRe = /Revisar|Review|Enviar|Submit|Siguiente|Next/i;
+        for (const scope of scopes) {
+          if (!scope) continue;
+          let disabledFound = null;
+          for (const b of scope.querySelectorAll('button')) {
+            const text = b.textContent.trim();
+            if (!labelRe.test(text)) continue;
             if (b.disabled || b.getAttribute('aria-disabled') === 'true' || b.getAttribute('disabled') !== null) {
               disabledFound = disabledFound || text;
               continue;
@@ -969,8 +1031,11 @@ function applyToJob(jobRef, userData) {
             b.click();
             return JSON.stringify({clicked: true, text: text});
           }
+          if (disabledFound && scope !== document) {
+            return JSON.stringify({clicked: false, disabledBtn: disabledFound});
+          }
         }
-        return JSON.stringify({clicked: false, disabledBtn: disabledFound});
+        return JSON.stringify({clicked: false, disabledBtn: null});
       })()`, { session: SESSION });
       // If the button is disabled, surface the validation error(s) blocking it
       if (evalClick && evalClick.disabledBtn) {
@@ -982,6 +1047,7 @@ function applyToJob(jobRef, userData) {
         process.stdout.write(`[errs ${JSON.stringify(errs)}] `);
       }
       process.stdout.write(`evalClick=${JSON.stringify(evalClick)} `);
+      if (evalClick && evalClick.clicked && /submit application|enviar solicitud|presentar solicitud/i.test(evalClick.text || '')) submitClicked = true;
       // Diagnostic: dump required-but-empty or invalid fields (helps see what blocks Next/Review)
       const blockers = evalJSON(`(function(){
         const out = [];
@@ -992,7 +1058,8 @@ function applyToJob(jobRef, userData) {
           if (el.required && !el.value) out.push({req: true, label: (el.getAttribute('aria-label')||'').substring(0,50)});
         });
         document.querySelectorAll('fieldset, [role="radiogroup"]').forEach(g => {
-          if (!g.querySelector('input:checked')) out.push({radio: (g.getAttribute('aria-label')||g.querySelector('legend')?.textContent||'').substring(0,60)});
+          const radios = g.querySelectorAll('input[type="radio"]');
+          if (radios.length && !g.querySelector('input[type="radio"]:checked')) out.push({radio: (g.getAttribute('aria-label')||g.querySelector('legend')?.textContent||'').substring(0,60)});
         });
         return JSON.stringify(out.slice(0,8));
       })()`, { session: SESSION });
