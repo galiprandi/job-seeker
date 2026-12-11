@@ -524,6 +524,7 @@
 
   /* Card */
   .card {
+    display: block;
     background: var(--vp-c-bg-soft);
     border: 1px solid var(--vp-c-border);
     border-radius: var(--radius);
@@ -531,6 +532,12 @@
     cursor: pointer;
     transition: var(--vp-transition);
     box-shadow: var(--vp-shadow-1);
+    color: inherit;
+    text-decoration: none;
+  }
+  .card:focus-visible {
+    outline: 2px solid var(--vp-c-brand-1);
+    outline-offset: 2px;
   }
   .card:hover {
     background: var(--vp-c-bg-elv);
@@ -583,6 +590,8 @@
   .tag-medium { background: var(--vp-c-yellow-soft); color: var(--vp-c-yellow-1); border-color: rgba(249,180,78,0.2); }
   .tag-low { background: var(--vp-c-gray-soft); color: var(--vp-c-text-2); border-color: rgba(101,117,133,0.2); }
   .tag-platform { background: var(--vp-c-brand-soft); color: var(--vp-c-brand-1); border-color: rgba(100,108,255,0.2); }
+  .tag-link { background: transparent; color: var(--vp-c-text-3); border-color: var(--vp-c-border); padding: 3px 7px; }
+  .card:hover .tag-link { color: var(--vp-c-brand-1); border-color: rgba(100,108,255,0.4); }
 
   /* ── Messages ── */
   .messages-grid {
@@ -1011,7 +1020,7 @@ function platformTag(platform) {
 }
 
 function renderCard(card) {
-  return `<div class="card" tabindex="0">
+  const body = `
     <div class="card-top">
       <div class="card-company">${escapeHtml(card.company || 'Unknown')}</div>
       <div class="card-date" title="${new Date(card.applied_at).toLocaleString()}">${formatDate(card.applied_at)}</div>
@@ -1020,8 +1029,11 @@ function renderCard(card) {
     <div class="card-meta">
       ${matchTag(card.match)}
       ${platformTag(card.platform)}
-    </div>
-  </div>`;
+      ${card.url ? '<span class="card-tag tag-link" title="Abre la publicación original">↗</span>' : ''}
+    </div>`;
+  const href = (card.url || '').trim();
+  if (!href) return `<div class="card" tabindex="0">${body}</div>`;
+  return `<a class="card" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(card.company || '')} · ${escapeHtml(card.role || '')}">${body}</a>`;
 }
 
 function renderColumn(stage, cards) {
