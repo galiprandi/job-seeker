@@ -28,8 +28,9 @@ The user says `apply` (or variants: "apply to N jobs", "postulate", "search jobs
 - [ ] Read profile and existing applications via db CLI:
   ```bash
   node scripts/db.js "SELECT json_extract(data,'$.profile') AS profile, json_extract(data,'$.job_preferences') AS prefs, json_extract(data,'$.personal_info') AS personal FROM users WHERE id = <user_id>"
-  node scripts/db.js "SELECT url FROM applications WHERE user_id = <user_id>"
+  node scripts/db.js "SELECT company, role, url FROM applications WHERE user_id = <user_id>"
   ```
+  Keep this list for the dedupe gate below: the same company+role must never enter `applications` twice (see `job-matching` skill).
 - [ ] **DB is the single source of truth for ALL form fields.** Before filling ANY form (LinkedIn, Lever, Greenhouse, Workday, SuccessFactors, custom sites), the agent must have the profile data loaded in context. **Never invent, guess, or fabricate any value.** If a required field is not in the DB, STOP, ask the user, save the answer to DB, then continue. This is Gold Rule 5c.
 - [ ] **Captcha policy: NEVER attempt to solve captchas programmatically.** This is Gold Rule 5b. When a captcha appears (hCaptcha, reCAPTCHA, image challenge, drag-and-drop, etc.), the agent must: (1) ensure browser is headed, (2) notify the user and wait, (3) continue only after user confirms. Never retry in a loop. Never attempt to click captcha elements, solve challenges, or bypass them.
 
@@ -72,9 +73,11 @@ For each job, verify against profile Must-haves from `users.data.job_preferences
 - Doesn't match any Must-have (the filter is dynamic, based on the user's Must-weighted preferences, not hardcoded)
 - Requires visa/location the user doesn't have (e.g: US-only, EU-only)
 - Not in the user's field/sector (per `users.data.profile.sector` and `job_preferences`)
-- Already applied (check against DB)
+- Already applied (check against DB — dedupe gate from pre-flight; same company+role in ANY status counts as applied)
 
 Keep 10-15 matching positions.
+
+For borderline matches (passes Must-haves but unclear seniority/stack fit), score per-requirement with the `job-matching` skill rubric: extract must/nice requirements from the JD, map each to profile evidence (met/partial/gap with quote), run `job-matching/scripts/score.mjs`. Low score flags for human review, never auto-discards; store the requirements array in `applications.data.requirements` so skills-gap stats accumulate over time.
 
 ### 2.5. Warm Sourcing & Referral Pre-Check (Strategy #1 & #4)
 
@@ -115,7 +118,8 @@ For each selected job:
 4. Review → Submit
 5. **If a captcha appears at any point: STOP, ensure browser is headed, notify user, wait.** Gold Rule 5b. Never attempt to solve it.
 6. Verify "Application submitted" on screen
-7. Register in DB via db CLI:
+7. **Dedupe gate:** before registering, check the candidate against the pre-flight applications list (company+role normalized per `job-matching` skill). If the same company+role already exists in any status, do NOT insert a duplicate: skip or update the existing row's `url`/`data` instead. For batches, run `.agents/skills/job-matching/scripts/dedupe.mjs` on the candidate list first.
+8. Register in DB via db CLI:
 
 ```bash
 node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, 'linkedin', '<company>', '<role>', '<url>', 'applied', '<json>')" --write

@@ -144,7 +144,7 @@ For each item that requires a response:
 
 Draft types:
 
-- [ ] **interview:** confirm + propose 2-3 time slots based on user availability
+- [ ] **interview:** confirm + propose 2-3 time slots based on user availability. Once the interview is scheduled (date/time confirmed), run the `interview-coach` skill to generate the prep pack (briefing + question pack + STAR bank) and deliver it before the interview
 - [ ] **offer:** thank + ask for details (salary, benefits, equity, start date) before negotiating
 - [ ] **recruiter_new:** express interest or decline based on profile fit. If interested, share availability. Mention something specific about the researched company
 - [ ] **recruiter_reply:** respond based on context (schedule, send additional info, negotiate)

@@ -56,12 +56,12 @@ Every job application registered.
 | `url` | TEXT | Job posting URL (used for dedup) |
 | `status` | TEXT | Pipeline stage (canonical, see below). Active: `discovered`, `contacted`, `applied`, `in_review`, `screening`, `interview`, `offer`, `hired`. Closed: `rejected`, `withdrawn`, `skipped` |
 | `applied_at` | TEXT | Default: current UTC ISO timestamp |
-| `data` | JSON | Match reason, method (easy_apply), location, questions_answered count, `stage_history` (audit trail of moves via `pipeline.js --move`) |
+| `data` | JSON | Match reason, method (easy_apply), location, questions_answered count, `stage_history` (audit trail of moves via `pipeline.js --move`), `requirements` (per-requirement met/partial/gap scoring from `job-matching` skill) |
 
 Access:
 ```bash
 node scripts/db.js "SELECT * FROM applications WHERE user_id = <user_id> ORDER BY applied_at DESC"
-node scripts/db.js "SELECT url FROM applications WHERE user_id = <user_id>"  # dedup check
+node scripts/db.js "SELECT company, role, url FROM applications WHERE user_id = <user_id>"  # dedup check (company+role normalized, see `job-matching` skill)
 node scripts/db.js "SELECT max(applied_at) AS last_application FROM applications WHERE user_id = <user_id>"  # daily decision
 node scripts/db.js "INSERT INTO applications (user_id, platform, company, role, url, status, data) VALUES (<user_id>, '<platform>', '<company>', '<role>', '<url>', 'applied', '<json>')" --write
 ```
@@ -179,6 +179,7 @@ Written by: `memory` (cross-cutting), `onboarding` (sets `tooling.browser_mode`)
 | `apply` | `applications` | `users.data.profile`, `users.data.job_preferences`, `users.data.target_companies`, `applications` (dedup), `preferences` |
 | `daily` | (delegates to `news` + `apply`/`targets`) | `applications` (max applied_at), `company_registrations` (pending count), `preferences` |
 | `memory` | `preferences` | `preferences` (injection at every pre-flight) |
+| `interview-coach` | (read-only prep pack) | `users.data.profile`, `applications` (role/company context), `users.data.job_preferences` |
 
 ## File-based data (not in DB)
 

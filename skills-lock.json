@@ -6,6 +6,20 @@
       "skillPath": "browser-automation/SKILL.md",
       "source": "galiprandi/skills",
       "sourceType": "github"
+    },
+    "interview-coach": {
+      "commit": "5fbfd8931eb91beac11179ec8c9694a624d26297",
+      "computedHash": "a4dde4bcca5651d56fb3ad4068fcdf48914cf5a758b08afb41d9a1d943777a37",
+      "skillPath": "interview-coach/SKILL.md",
+      "source": "galiprandi/skills",
+      "sourceType": "github"
+    },
+    "job-matching": {
+      "commit": "5fbfd8931eb91beac11179ec8c9694a624d26297",
+      "computedHash": "f96d11df0648c25c3c9c2fb7ce91ffba3ef5b0027aeeab8df3925392055a32c3",
+      "skillPath": "job-matching/SKILL.md",
+      "source": "galiprandi/skills",
+      "sourceType": "github"
     }
   },
   "version": 2

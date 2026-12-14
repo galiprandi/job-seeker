@@ -137,8 +137,9 @@ For each company with `registration_status = 'registered'` and `applied_jobs_cou
    - Location: from `job_preferences.location` and `job_preferences.timezones`
    - Seniority: from `job_preferences.seniority`
 3. **Filter by Must-haves** (see above). For each matching job:
-   - Check dedup against `applications` table
+   - Check dedup against `applications` table (company+role normalized per `job-matching` skill; same role in ANY status = already applied → skip, never insert a duplicate)
    - If already applied → skip
+   - Borderline fit → score per-requirement with `job-matching` rubric and store `requirements` in `applications.data`
 4. **Warm Sourcing & Referral Pre-Check (Strategy #1 & #4):**
    - **Gate:** only run if `referrals` is in `strategy.sources_active`. If not, skip to step 5.
    - Run `node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js --company "<Company>" --role "<Role>" --profile /tmp/users-data.json --json`

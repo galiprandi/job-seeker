@@ -79,6 +79,7 @@ Each flow = keyword trigger + `SKILL.md` detail file. AGENTS.md is the router; l
 | memory | always-on | Detects/saves/injects preferences into every flow | onboarding |
 | polish | `polish` | LinkedIn profile + CV optimization, PDF export, per-section approval | profile |
 | dashboard | `dashboard` | Local kanban/funnel/messages UI, 30s auto-refresh | any |
+| interview-coach | `interview`, `prep`, interview scheduled | Company/role briefing + question pack + STAR bank + logistics checklist (`job-matching` skill holds the scoring/dedupe rubric) | profile |
 
 ## Sourcing pillars
 
