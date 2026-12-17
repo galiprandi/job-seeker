@@ -686,6 +686,93 @@
     white-space: nowrap;
     font-weight: 500;
   }
+  .message-card.clickable {
+    cursor: pointer;
+  }
+  .message-card.clickable:hover {
+    border-color: var(--vp-c-brand-1);
+    transform: translateY(-1px);
+  }
+  .message-card.clickable:active { transform: scale(0.995); }
+
+  /* ── Message text modal ── */
+  .message-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 1000;
+  }
+  .message-modal-backdrop.open { display: flex; }
+  .message-modal {
+    width: min(720px, 100%);
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--vp-c-bg-elv);
+    border: 1px solid var(--vp-c-border);
+    border-radius: var(--radius);
+    box-shadow: var(--vp-shadow-3);
+    overflow: hidden;
+  }
+  .message-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid var(--vp-c-divider);
+    background: var(--vp-c-bg-alt);
+  }
+  .message-modal-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--vp-c-text-1);
+    margin-bottom: 4px;
+  }
+  .message-modal-meta {
+    font-size: 11px;
+    color: var(--vp-c-text-3);
+    font-weight: 500;
+  }
+  .message-modal-close {
+    background: transparent;
+    border: 1px solid var(--vp-c-border);
+    color: var(--vp-c-text-2);
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: var(--vp-transition);
+  }
+  .message-modal-close:hover {
+    border-color: var(--vp-c-brand-1);
+    color: var(--vp-c-brand-1);
+    background: var(--vp-c-brand-soft);
+  }
+  .message-modal-body {
+    padding: 20px;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--vp-c-text-1);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .message-modal-body.message-modal-empty {
+    color: var(--vp-c-text-3);
+    font-style: italic;
+  }
 
   /* ── Targets ── */
   .targets-grid {
@@ -956,7 +1043,21 @@
   </div>
 </div>
 
+<div class="message-modal-backdrop" id="message-modal-backdrop" onclick="if(event.target===this) closeMessageModal()">
+  <div class="message-modal" role="dialog" aria-modal="true" aria-labelledby="message-modal-title">
+    <div class="message-modal-header">
+      <div>
+        <div class="message-modal-title" id="message-modal-title"></div>
+        <div class="message-modal-meta" id="message-modal-meta"></div>
+      </div>
+      <button class="message-modal-close" type="button" onclick="closeMessageModal()" aria-label="Cerrar">×</button>
+    </div>
+    <div class="message-modal-body" id="message-modal-body"></div>
+  </div>
+</div>
+
 <script>
+let lastMessages = [];
 const STAGE_INFO = {
   discovered:  { label: 'Discovered',  color: '#929295', gradient: 'funnel-bar-discovered' },
   contacted:   { label: 'Contacted',   color: '#22d3ee', gradient: 'funnel-bar-contacted' },
@@ -1105,7 +1206,12 @@ function renderMessages(messages) {
     const senderInitials = initials(m.sender, chInitial);
     const exactDate = m.received_at ? new Date(m.received_at).toLocaleString() : '';
     const borderColor = color;
-    return `<div class="message-card" style="border-left-color:${borderColor}" title="${exactDate}">
+    const hasText = !!(m.draft || m.body);
+    const clickable = hasText ? ' clickable' : '';
+    const msgId = Number(m.id);
+    const clickAttrs = hasText ? ` role="button" tabindex="0" onclick="openMessageModal(${msgId})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMessageModal(${msgId});}"` : '';
+    const cardTitle = [exactDate, hasText ? 'Click para ver el texto completo' : ''].filter(Boolean).join(' · ');
+    return `<div class="message-card${clickable}" style="border-left-color:${borderColor}" title="${escapeHtml(cardTitle)}"${clickAttrs}>
       <div class="message-avatar" style="background:${color}">${senderInitials}</div>
       <div class="message-body">
         <div class="message-top">
@@ -1251,6 +1357,7 @@ async function loadData() {
   try {
     const res = await fetch('/api/data');
     const data = await res.json();
+    lastMessages = data.messages || [];
     app.innerHTML = renderApp(data);
   } catch (err) {
     app.innerHTML = `<div class="error-banner">
@@ -1262,6 +1369,36 @@ async function loadData() {
 
 loadData();
 setInterval(loadData, 30000);
+
+function openMessageModal(id) {
+  const m = lastMessages.find(x => String(x.id) === String(id));
+  if (!m) return;
+  document.getElementById('message-modal-title').textContent = m.subject || '(no subject)';
+  const meta = [
+    m.sender,
+    m.channel,
+    m.status,
+    m.direction === 'outbound' ? 'enviado' : 'recibido',
+  ].filter(Boolean).join(' · ');
+  document.getElementById('message-modal-meta').textContent = meta;
+  const text = m.draft || m.body || '';
+  const bodyEl = document.getElementById('message-modal-body');
+  bodyEl.textContent = text || 'Sin texto guardado para este mensaje.';
+  bodyEl.classList.toggle('message-modal-empty', !text);
+  document.getElementById('message-modal-backdrop').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  const closeBtn = document.querySelector('.message-modal-close');
+  if (closeBtn) closeBtn.focus();
+}
+
+function closeMessageModal() {
+  document.getElementById('message-modal-backdrop').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeMessageModal();
+});
 
 /* ── Theme toggle ── */
 function toggleTheme() {
