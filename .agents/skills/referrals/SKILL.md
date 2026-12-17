@@ -36,7 +36,7 @@ For a target company and role:
 
 ```bash
 # Automated discovery script
-node scripts/linkedin-warm-sourcing.js --company "<Company>" --role "<Role>" --json
+node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js --company "<Company>" --role "<Role>" --profile /tmp/users-data.json --json
 ```
 
 The script searches for:
@@ -99,19 +99,19 @@ Present the warm sourcing results to the user:
 
 ## Script reference
 
-### `scripts/linkedin-invite.js` -- Send connection requests
+### `linkedin-invite.js` (browser-automation skill) -- Send connection requests
 
 Navigates to `/preload/custom-invite/?vanityName=<vanity>`, clicks "Send without a note". Anti-ban delay of 3s between invites.
 
 ```bash
 # Invite one or more vanities
-node scripts/linkedin-invite.js <vanity-name>
+node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-invite.js <vanity-name>
 
 # Invite multiple
-node scripts/linkedin-invite.js vanity1 vanity2 vanity3
+node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-invite.js vanity1 vanity2 vanity3
 
 # Search + invite in one command (pipe search -> invite)
-node scripts/linkedin-invite.js --from-search '"<Role>" "hiring" <Region>'
+node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-invite.js --from-search '"<Role>" "hiring" <Region>'
 ```
 
 **Flags:** `--from-search "<keywords>"` (searches and invites all found)

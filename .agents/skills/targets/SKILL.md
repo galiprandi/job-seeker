@@ -137,11 +137,12 @@ For each company with `registration_status = 'registered'` and `applied_jobs_cou
    - Location: from `job_preferences.location` and `job_preferences.timezones`
    - Seniority: from `job_preferences.seniority`
 3. **Filter by Must-haves** (see above). For each matching job:
-   - Check dedup against `applications` table
+   - Check dedup against `applications` table (company+role normalized per `job-matching` skill; same role in ANY status = already applied → skip, never insert a duplicate)
    - If already applied → skip
+   - Borderline fit → score per-requirement with `job-matching` rubric and store `requirements` in `applications.data`
 4. **Warm Sourcing & Referral Pre-Check (Strategy #1 & #4):**
    - **Gate:** only run if `referrals` is in `strategy.sources_active`. If not, skip to step 5.
-   - Run `node scripts/linkedin-warm-sourcing.js --company "<Company>" --role "<Role>" --json`
+   - Run `node .agents/skills/browser-automation/sites/linkedin_com/scripts/linkedin-warm-sourcing.js --company "<Company>" --role "<Role>" --profile /tmp/users-data.json --json`
    - If internal contact/alumni/ex-colleague found: stage referral request in `messages` and set card status to `discovered` (Strategy #1).
    - If NO internal contact found: if `strategy.cold_outreach = true`, extract recruiter info and stage recruiter outreach DM in `messages` (Strategy #4). If `cold_outreach = false`, skip outreach. Either way, micro-align CV keywords to JD via `scripts/generate-cv.js` and proceed to ATS application.
 5. **Apply** following the ATS-specific flow (see ATS guide below)
@@ -199,6 +200,7 @@ Present to user:
 
 ### Ashby
 - URL pattern: `jobs.ashbyhq.com/<company>`
+- Helper snippets: `.agents/skills/browser-automation/sites/ashbyhq_com/scripts/` (`list-jobs`, `open-application`, `megafill` with `window.__ASHBY_FILL__`, `submit-check`) — see its README
 - "Apply" → multi-step form (personal info, experience, resume, questions)
 - Resume: upload CV file
 - May require cover letter — use a brief, tailored version from profile summary

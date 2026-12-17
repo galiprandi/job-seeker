@@ -5,11 +5,15 @@
  * Uses agent-browser via the browser.js wrapper (browser must be running first).
  * Navigates to the custom-invite URL, clicks "Send without a note".
  *
+ * Portable: run from the consuming repo root. Resolves browser.js from
+ * BROWSER_JS env, then <cwd>/.agents/skills/browser-automation/scripts/browser.js,
+ * then the sibling skill layout (skills repo: sites/linkedin_com/scripts/).
+ *
  * Usage:
  *   node .agents/skills/browser-automation/scripts/browser.js open "https://www.linkedin.com"   # ensure session
- *   node scripts/linkedin-invite.js <vanity>
- *   node scripts/linkedin-invite.js <vanity1> <vanity2> <vanity3>
- *   node scripts/linkedin-invite.js --from-search '"<Role>" "hiring" <Region>'
+ *   node <this-script> <vanity>
+ *   node <this-script> <vanity1> <vanity2> <vanity3>
+ *   node <this-script> --from-search '"<Role>" "hiring" <Region>'
  *   --session <name> Browser session name (default: "default". Use a different name for parallel agents)
  *
  * Exit codes:
@@ -20,10 +24,21 @@
 'use strict';
 
 const { execSync } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 
-const REPO_ROOT = path.resolve(__dirname, '..');
-const BROWSER_JS = path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'scripts', 'browser.js');
+const REPO_ROOT = process.cwd();
+
+function resolveBrowserJs() {
+  if (process.env.BROWSER_JS && fs.existsSync(process.env.BROWSER_JS)) return process.env.BROWSER_JS;
+  const candidates = [
+    path.join(REPO_ROOT, '.agents', 'skills', 'browser-automation', 'scripts', 'browser.js'),
+    path.join(__dirname, '..', '..', '..', 'scripts', 'browser.js'), // skills repo layout
+  ];
+  for (const c of candidates) if (fs.existsSync(c)) return c;
+  return candidates[0];
+}
+const BROWSER_JS = resolveBrowserJs();
 
 let SESSION = 'default';
 
@@ -92,8 +107,8 @@ function main() {
     if (args[i] === '--session' && args[i + 1]) { SESSION = args[i + 1]; args.splice(i, 2); break; }
   }
   if (args.length === 0) {
-    console.error('Usage: node scripts/linkedin-invite.js <vanity> [<vanity2> ...]');
-    console.error('       node scripts/linkedin-invite.js --from-search "<keywords>"');
+    console.error('Usage: node linkedin-invite.js <vanity> [<vanity2> ...]');
+    console.error('       node linkedin-invite.js --from-search "<keywords>"');
     process.exit(2);
   }
 
@@ -108,8 +123,8 @@ function main() {
     try {
       const sessionFlag = SESSION !== 'default' ? `--session ${SESSION}` : '';
       const output = execSync(
-        `node ${__dirname}/linkedin-search.js "${args[1]}" --json --scroll 3 ${sessionFlag}`,
-        { encoding: 'utf-8', timeout: 120000, cwd: __dirname }
+        `node ${path.join(__dirname, 'linkedin-search.js')} "${args[1]}" --json --scroll 3 ${sessionFlag}`,
+        { encoding: 'utf-8', timeout: 120000, cwd: REPO_ROOT }
       );
       const posts = JSON.parse(output);
       vanities = posts.filter((p) => p.vanity).map((p) => p.vanity);

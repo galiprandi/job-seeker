@@ -21,7 +21,7 @@ Single row. Structured columns plus `data` TEXT (JSON) for semi-structured profi
 |---|---|---|---|
 | `profile` | CV extraction: name, title, summary, skills, experience, education, languages, projects, github, blog, cv_url, cv_path | `profile` | `apply`, `targets`, `news`, `daily` |
 | `job_preferences` | 30 questionnaire answers with Must/Strong/Nice weights | `profile` | `apply`, `targets`, `news`, `daily` |
-| `form_answers` | Standard answers for Easy Apply and other job forms | `onboarding`, `apply` | `linkedin-easy-apply.js`, `apply` flow |
+| `form_answers` | Standard answers for Easy Apply and other job forms | `onboarding`, `apply` | `apply` flow (browser-automation `linkedin-easy-apply.js` --profile) |
 | `style_profile` | Communication style: tone, language, length, greeting, closing, emojis, samples | `profile` | `news` (drafting replies), all flows (language) |
 | `platforms` | Platform tier assignment: tier_1, tier_2, tier_3, discarded | `profile` | `radar`, `apply`, `news` |
 | `target_companies` | Curated target companies by region | `profile` or manual | `targets`, `apply` |

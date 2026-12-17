@@ -35,6 +35,8 @@ Cloneable by anyone, no edits. All candidate data (name, email, phone, CV path, 
 ### 10 — Browser isolation
 All browser work via `node .agents/skills/browser-automation/scripts/browser.js` (open/goto/close). Never `agent-browser open` directly, never personal browsers — the wrapper guarantees `.browser-profile` isolation, the repo-scoped daemon namespace (`agent-browser.json`), and session management. Other commands via the wrapper's `exec` subcommand. Before any DOM interaction (click/fill/eval) on a site, read `browser-automation/SKILL.md` + `sites/<site>/guide.md` — never guess selectors or flows from memory.
 
+**Close the browser at the end of every routine** (`browser.js close` / `close-all`). Exception: tabs blocked on user intervention (captcha, login, 2FA) stay open — close everything else and leave only those tabs so the user can act on them.
+
 ### 11 — Gmail: read-only for non-job mail
 Never archive/delete/label/mark-read/move any email not directly job-related (personal, GitHub, newsletters, bank alerts, etc.). Job-related emails can be read freely; replies per Rule 6; archive only when fully processed AND user approved. Unsure → don't touch.
 
@@ -77,6 +79,7 @@ Each flow = keyword trigger + `SKILL.md` detail file. AGENTS.md is the router; l
 | memory | always-on | Detects/saves/injects preferences into every flow | onboarding |
 | polish | `polish` | LinkedIn profile + CV optimization, PDF export, per-section approval | profile |
 | dashboard | `dashboard` | Local kanban/funnel/messages UI, 30s auto-refresh | any |
+| interview-coach | `interview`, `prep`, interview scheduled | Company/role briefing + question pack + STAR bank + logistics checklist (`job-matching` skill holds the scoring/dedupe rubric) | profile |
 
 ## Sourcing pillars
 
