@@ -45,7 +45,7 @@ Append-only. To reverse a decision, add a new ADR that supersedes the previous o
 ## Development setup
 
 ```bash
-git clone https://github.com/<your-username>/job-seeker.git
+git clone https://github.com/galiprandi/job-seeker.git
 cd job-seeker
 npm install
 npm test
