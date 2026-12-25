@@ -76,7 +76,7 @@ function fetchPipelineData() {
   let messages = [];
   try {
     messages = db.prepare(`
-      SELECT id, channel, direction, sender, subject, status, received_at
+      SELECT id, channel, direction, sender, subject, body, draft, status, received_at, sent_at
       FROM messages
       WHERE user_id = ?
       ORDER BY COALESCE(received_at, sent_at) DESC

@@ -170,7 +170,8 @@ function snapshot() {
 }
 
 function sleep(ms) {
-  execSync(`sleep ${ms / 1000}`);
+  // Synchronous sleep without shelling out (portable: Windows has no `sleep`).
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 function click(ref) {
