@@ -141,18 +141,41 @@ function env() {
   return e;
 }
 
-function ab(args, { input } = {}) {
+// Post-action deltas (agent-browser >= 0.45.1): page-changing commands reply
+// with a bounded snapshot diff, fresh refs inline, network settling, plus
+// failed requests and uncaught page errors. Selective by design, verified
+// empirically: clicks cost one line when nothing changes, but typing with
+// observe costs ~2x latency and ~1.6KB of autocomplete delta per line typed
+// (context pollution), so keyboard/press/eval/batch stay clean.
+const OBSERVE_CMDS = new Set(['click', 'dblclick', 'fill', 'select', 'check', 'uncheck', 'open', 'navigate']);
+
+function ab(args, { input, quiet } = {}) {
   debug(`ab ${args.join(' ')}`);
   const [bin, ...binArgs] = abBin();
+  const e = env();
+  if (!process.env.AGENT_BROWSER_OBSERVE) {
+    e.AGENT_BROWSER_OBSERVE = OBSERVE_CMDS.has(args[0]) ? '1' : '0';
+  }
   const r = spawnSync(bin, [...binArgs, ...args], {
-    env: env(), encoding: 'utf8',
+    env: e, encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     input,
   });
   if (r.error) fail(`agent-browser spawn failed: ${r.error.message}\nInstall: npm install -g agent-browser`);
-  if (r.stderr) process.stderr.write(r.stderr);
-  if (r.stdout) process.stdout.write(r.stdout);
+  if (!quiet) {
+    if (r.stderr) process.stderr.write(r.stderr);
+    if (r.stdout) process.stdout.write(r.stdout);
+  }
   return r.status === 0;
+}
+
+// Insurance against the forgetful-close pattern: closing the browser mid
+// recording leaves a corrupt, unplayable file regardless of format (verified
+// empirically: mp4 loses the moov atom, webm never even writes the EBML
+// header). `record stop` with no active recording is a harmless error, so
+// close always finalizes first.
+function stopRecordingQuietly() {
+  ab(['record', 'stop'], { quiet: true });
 }
 
 /**
@@ -170,6 +193,39 @@ function ensureConfig() {
     console.error(`[browser] created agent-browser.json with repo defaults (namespace: ${path.basename(REPO_ROOT)})`);
   } catch (e) {
     debug(`ensureConfig failed: ${e.message}`);
+  }
+}
+
+/**
+ * Seed Chrome's Memory Saver (high efficiency mode) into the profile's
+ * Local State so background tabs are discarded and memory is reclaimed
+ * during long sessions. Verified mechanism: the key survives full Chrome
+ * launch/close cycles once accepted; the deprecated `.enabled` boolean is
+ * cleaned up by Chrome and intentionally not used.
+ *
+ * Seeds unconditionally (headed and headless, no opt-out): in current
+ * headless builds discarding does not engage (verified empirically), but
+ * the key is inert there and seeding always keeps profiles future-proof
+ * if Chrome enables headless discarding later. Self-healing: runs on
+ * every invocation, so a relaunch always finds the key in place. Write
+ * is skipped when the key is already correct to avoid clobbering the
+ * file while Chrome is running.
+ */
+function seedMemorySaver() {
+  const lsPath = path.join(PROFILE_DIR, 'Local State');
+  let data = {};
+  try { data = JSON.parse(fs.readFileSync(lsPath, 'utf8')); } catch {}
+  if (!data.performance_tuning) data.performance_tuning = {};
+  if (!data.performance_tuning.high_efficiency_mode) data.performance_tuning.high_efficiency_mode = {};
+  const hem = data.performance_tuning.high_efficiency_mode;
+  if (hem.state === 2) return;
+  hem.state = 2;
+  try {
+    fs.mkdirSync(PROFILE_DIR, { recursive: true });
+    fs.writeFileSync(lsPath, JSON.stringify(data));
+    debug('seeded memory saver (high_efficiency_mode.state=2)');
+  } catch (e) {
+    debug(`seedMemorySaver failed: ${e.message}`);
   }
 }
 
@@ -358,6 +414,7 @@ function checkForUpdate() {
 
 const [cmd, ...rest] = process.argv.slice(2);
 ensureConfig();
+seedMemorySaver();
 checkForUpdate();
 
 function optValue(flag) {
@@ -473,10 +530,12 @@ switch (cmd) {
   }
 
   case 'close':
+    stopRecordingQuietly();
     ab(['close']);
     break;
 
   case 'close-all':
+    stopRecordingQuietly();
     ab(['close', '--all']);
     break;
 

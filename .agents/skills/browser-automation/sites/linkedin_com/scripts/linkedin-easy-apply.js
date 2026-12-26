@@ -174,12 +174,96 @@ function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+// agent-browser's `click` does a coordinate hit-test and fails when an overlay
+// (::after backdrop, sticky layer, modal scrim) covers the target — LinkedIn's
+// Easy Apply modal does this routinely. DOM-dispatched events bypass hit-testing,
+// so on click failure we retry once, then re-resolve the ref via a fresh snapshot
+// and click the matching element with JS events.
+const CLICK_FAIL_RE = /✗|covered by|not found|detached|intercepts pointer|not visible|outside the viewport|Timeout/i;
+
+function jsClickRef(ref) {
+  const snap = snapshot();
+  const line = snap.split('\n').find(l => l.includes(`[ref=${ref}]`));
+  if (!line) return null;
+  const m = line.match(/- ([\w-]+)(?:\s+"((?:[^"\\]|\\.)*)")?/);
+  const role = m ? m[1] : 'generic';
+  const name = m && m[2] ? m[2].replace(/\\"/g, '"') : '';
+  const selMap = {
+    button: 'button,[role="button"]',
+    link: 'a,[role="link"]',
+    checkbox: 'input[type="checkbox"],[role="checkbox"]',
+    radio: 'input[type="radio"],[role="radio"]',
+    textbox: 'input[type="text"],input:not([type]),textarea,[role="textbox"]',
+    combobox: '[role="combobox"]',
+    option: '[role="option"]',
+    menuitem: '[role="menuitem"],[role="option"]',
+  };
+  const sel = selMap[role] || 'button,a,[role="button"],[role="link"],input,select,textarea,[role="checkbox"],[role="radio"],[role="option"]';
+  const code = `(function(){
+    const norm = s => (s||'').replace(/\\s+/g,' ').trim().toLowerCase();
+    const want = norm(${JSON.stringify(name.slice(0, 80))});
+    const sel = ${JSON.stringify(sel)};
+    const scopes = [document.querySelector('[role="dialog"]'), document.querySelector('[class*="artdeco-modal"]'), document.body];
+    for (const scope of scopes) {
+      if (!scope) continue;
+      const els = [...scope.querySelectorAll(sel)].filter(e => e.offsetParent !== null);
+      let el = want ? els.find(e => {
+        const n = norm(e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('name') || e.getAttribute('placeholder') || '');
+        return n && (n === want || n.includes(want) || want.includes(n));
+      }) : null;
+      if (!el && want) {
+        el = els.find(e => {
+          const n = norm(e.getAttribute('aria-label') || '');
+          return n && (n === want || n.includes(want));
+        });
+      }
+      if (!el) {
+        // Unnamed generic wrapper: prefer its first actionable descendant.
+        const wrap = els.length ? els[0] : null;
+        el = wrap ? (wrap.querySelector('input,button,a,[role="button"],[role="checkbox"],[role="radio"]') || wrap) : null;
+      }
+      if (el) {
+        try { el.scrollIntoView({block:'nearest', inline:'nearest'}); } catch(e) {}
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const opts = {bubbles:true, cancelable:true, view:window, clientX:cx, clientY:cy};
+        ['pointerover','pointerdown','mousedown','pointerup','mouseup'].forEach(t => {
+          try { el.dispatchEvent(new (t.indexOf('pointer')===0 ? PointerEvent : MouseEvent)(t, opts)); } catch(e) {}
+        });
+        try { el.click(); } catch(e) {}
+        return 'clicked:' + norm(el.innerText || el.getAttribute('aria-label') || el.tagName).slice(0,50);
+      }
+    }
+    return 'nf';
+  })()`;
+  const res = evalJSON(code, { session: SESSION });
+  return typeof res === 'string' ? res : null;
+}
+
 function click(ref) {
-  return cli(`click @${ref}`);
+  let out = cli(`click @${ref}`);
+  if (!CLICK_FAIL_RE.test(out)) return out;
+  sleep(500);
+  out = cli(`click @${ref}`);
+  if (!CLICK_FAIL_RE.test(out)) return out;
+  const js = jsClickRef(ref);
+  if (js && js !== 'nf') return js;
+  // Last resort: keyboard activation (focus does not hit-test).
+  cli(`focus @${ref}`);
+  sleep(200);
+  return cli(`press Enter`);
 }
 
 function fill(ref, value) {
-  return cli(`fill @${ref} "${value.replace(/"/g, '\\"')}"`);
+  const v = value.replace(/"/g, '\\"');
+  const out = cli(`fill @${ref} "${v}"`);
+  if (!CLICK_FAIL_RE.test(out)) return out;
+  // Same overlay problem can cover inputs: focus (no hit-test) + select-all + type.
+  cli(`focus @${ref}`);
+  sleep(300);
+  cli(`press Control+a`);
+  sleep(100);
+  return cli(`keyboard type "${v}"`);
 }
 
 function selectOption(ref, value) {
@@ -198,6 +282,12 @@ function goto(url) {
 function extractRef(text, pattern) {
   const match = text.match(pattern);
   return match ? match[1] : null;
+}
+
+// True when an Easy Apply surface is present: the legacy modal dialog OR the
+// newer full-page flow at /jobs/view/<id>/apply/ marked by "N/M pages" progress.
+function applySurfaceOpen(snap) {
+  return snap.includes('- dialog') || /\b\d+\s*\/\s*\d+\s*pages?\b/i.test(snap);
 }
 
 // --- Profile loader ---
@@ -392,20 +482,27 @@ function applyToJob(jobRef, userData) {
   }
   sleep(5000);
 
-  // Early bail: a real Easy Apply flow opens a dialog. If nothing opened
-  // (external ATS redirect, "Review job post" interstitial, unsupported
-  // flow) don't burn the step budget on a page that has no form.
+  // Early bail: a real Easy Apply flow opens a dialog (legacy modal) or the
+  // newer full-page /apply/ flow. If nothing opened (external ATS redirect,
+  // "Review job post" interstitial, unsupported flow) don't burn the step
+  // budget on a page that has no form.
+  let pageFlow = false;
   {
-    let opened = snapshot().includes('- dialog');
+    let opened = applySurfaceOpen(snapshot());
     if (!opened) {
       sleep(3000);
-      opened = snapshot().includes('- dialog');
+      opened = applySurfaceOpen(snapshot());
     }
     if (!opened) {
       const curUrl = evalJSON('location.href', { session: SESSION });
-      if (typeof curUrl === 'string' && curUrl && !curUrl.includes('linkedin.com')) {
+      if (typeof curUrl === 'string' && curUrl && curUrl.includes('/apply/')) {
+        opened = true;
+        pageFlow = true;
+      } else if (typeof curUrl === 'string' && curUrl && !curUrl.includes('linkedin.com')) {
         return { status: 'external_redirect', error: `apply left LinkedIn (${curUrl})` };
       }
+    }
+    if (!opened) {
       return { status: 'no_dialog', error: 'apply dialog did not open (external ATS or unsupported flow)' };
     }
   }
@@ -436,7 +533,7 @@ function applyToJob(jobRef, userData) {
     if (comboLabels.length) process.stdout.write(`combos=[${comboLabels.join('|')}] `);
 
     // Check if submitted (English or Spanish)
-    if (snap.includes('application was sent to') || snap.includes('Solicitud enviada') || snap.includes('solicitud fue enviada') || snap.includes('se ha enviado tu solicitud') || snap.includes('tu solicitud se ha enviado')) {
+    if (snap.includes('application was sent to') || snap.includes('application submitted') || snap.includes('has been submitted') || snap.includes('thanks for applying') || snap.includes('Solicitud enviada') || snap.includes('solicitud fue enviada') || snap.includes('se ha enviado tu solicitud') || snap.includes('tu solicitud se ha enviado')) {
       const companyMatch = snap.match(/application was sent to (.+?)!/) || snap.match(/solicitud (?:fue enviada|se ha enviado|enviada) a (.+?)[!.]/i);
       return { status: 'applied', company: companyMatch ? companyMatch[1] : 'Unknown' };
     }
@@ -446,10 +543,11 @@ function applyToJob(jobRef, userData) {
       return { status: 'captcha', error: 'Captcha detected. Agent must stop and ask user.' };
     }
 
-    // Bail if the dialog vanished before submit was clicked (external-ATS
-    // handoff, LinkedIn closing the modal). After submit the confirmation
-    // page may legitimately lack a dialog, so only bail pre-submit.
-    if (!snap.includes('- dialog')) {
+    // Bail if the apply surface vanished before submit was clicked
+    // (external-ATS handoff, LinkedIn closing the modal/page flow). After
+    // submit the confirmation page may legitimately lack a dialog, so only
+    // bail pre-submit.
+    if (!pageFlow && !applySurfaceOpen(snap)) {
       if (!submitClicked && ++noDialogSteps >= 3) {
         return { status: 'no_dialog', error: 'apply dialog closed before submission' };
       }
@@ -1081,8 +1179,9 @@ function applyToJob(jobRef, userData) {
       actionRef = findBtn('(?:Submit application|Enviar solicitud|Presentar solicitud)');
     } else if (dialogSnap.match(/button "(?:Review(?: your application)?|Revisar(?: tu solicitud)?|Revisa tu solicitud)"/)) {
       actionRef = findBtn('(?:Review(?: your application)?|Revisar(?: tu solicitud)?|Revisa tu solicitud)');
-    } else if (dialogSnap.match(/button "(?:Continue to next step|Ir al siguiente paso|Continuar al siguiente paso|Siguiente)"/)) {
-      actionRef = findBtn('(?:Continue to next step|Ir al siguiente paso|Continuar al siguiente paso|Siguiente)');
+    } else if (dialogSnap.match(/button "(?:Continue to next step|Next(?: step)?|Ir al siguiente paso|Continuar al siguiente paso|Siguiente)"/)) {
+      // The full-page apply flow labels its advance button plainly "Next".
+      actionRef = findBtn('(?:Continue to next step|Next(?: step)?|Ir al siguiente paso|Continuar al siguiente paso|Siguiente)');
     }
 
     if (actionRef) {
@@ -1098,12 +1197,15 @@ function applyToJob(jobRef, userData) {
         // messaging widgets) can share labels like "Next"/"Review". Fall back
         // to the whole document if the scoped button isn't actionable.
         const scopes = [document.querySelector('[role="dialog"]'), document.querySelector('[class*="artdeco-modal"]'), document];
-        const labelRe = /Revisar|Review|Enviar|Submit|Siguiente|Next/i;
+        const labelRe = /Revisar|Review(?!\s+job)|Enviar|Submit|Siguiente|Next/i;
         for (const scope of scopes) {
           if (!scope) continue;
           let disabledFound = null;
           for (const b of scope.querySelectorAll('button')) {
             const text = b.textContent.trim();
+            // "Review job post" / "Revisar la oferta" navigate back to the JD,
+            // they are not form-advance actions — clicking abandons the flow.
+            if (/job post|oferta|publicaci[oó]n/i.test(text)) continue;
             if (!labelRe.test(text)) continue;
             if (b.disabled || b.getAttribute('aria-disabled') === 'true' || b.getAttribute('disabled') !== null) {
               disabledFound = disabledFound || text;

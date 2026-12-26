@@ -19,7 +19,7 @@ node .agents/skills/browser-automation/scripts/browser.js <command>
 
 **Prerequisite:** Read the main Browser Automation guide first for profile-dir setup, the safe wrapper, and golden rules.
 
-**Helper script:** For long or multiline messages, use `scripts/teams.js` (see [scripts/README.md](../scripts/README.md)). For short messages, use the manual commands below.
+**Helper script:** For long or multiline messages, use `scripts/teams.js` (see [scripts/AGENTS.md](../../scripts/AGENTS.md)). For short messages, use the manual commands below.
 
 ## Interaction order (semantic-first)
 
@@ -89,7 +89,7 @@ cat /tmp/report.md | node scripts/teams.js send <chatId> --chat-name="<exact Tea
 
 The helper validates the chat id, uses shell-free process invocation, opens the chat through Teams search using `--chat-name`, validates `document.title` before typing, and refuses to overwrite an existing unsent draft unless `--replace-draft` is passed explicitly. Direct chat URLs are unsafe in Teams v2 because they can leave the previously active chat open; `--url-navigation` exists only as an explicit legacy fallback. Use `--tab=<name>` to keep the flow inside a named browser tab.
 
-See [scripts/README.md](../scripts/README.md) for full documentation.
+See [scripts/AGENTS.md](../../scripts/AGENTS.md) for full documentation.
 
 ### Critical keyboard shortcuts
 
