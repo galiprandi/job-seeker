@@ -12,6 +12,14 @@ Produces a prep pack for ONE interview: briefing + question pack + story bank + 
 - Role title, company, JD text or URL, interview stage (recruiter screen / hiring manager / panel / technical / final), format and duration, timezone, interviewer names if known, languages involved.
 - Candidate's relevant CV evidence and any stated concerns (gaps, relocation, salary).
 
+## When the candidate asks to practise one answer
+
+Use the supplied role requirement and CV evidence. Ask for either if missing. Otherwise your entire first reply is one neutral interview question. Wait. Treat the CV as background, even when it contradicts the notes. Save all hints, corrections and examples until after the candidate answers. Skip the pack unless requested.
+
+- After an attempt, quote any phrase that needs work. Check who made the decision and whether a number is a forecast or a measured result. Keep credit the candidate can support.
+- If the answer overstates the evidence, explain the gap and invite another attempt at the same question. Let the candidate try before offering a model answer.
+- Once the answer holds up, say what made it credible and stop. If a fact is still unclear, ask for it before using it in a story.
+
 ## Step 1 — research (web, cite sources)
 
 Search and verify, do not recite from memory:
