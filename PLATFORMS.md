@@ -90,3 +90,35 @@ Platforms with configured alerts. The agent checks the `Job Alerts` folder in Gm
 | Workana | workana.com | Freelance/Remote | All | Various | Latam | No | Low | Mostly freelance. Not ideal for full-time |
 | LatamCent | latamcent.com | Tech | Mid-Senior | Tech | Latam→US | No | Low | Staffing firm. Top 1% LATAM talent → US companies |
 | ConexionHR | conexion-hr.com | Tech | Mid-Senior | Tech | Latam | No | Low | Tech Lead, architecture, event-driven. Remote AR |
+
+## Optional discovery from a REST API
+
+Use this when a job board provides a search API and the goal is a shortlist.
+The browser workflow still handles reviewing the employer page and applying.
+
+1. Set the search filters and a result cap for this run. Check the source's
+   quota and stop before paid usage. If authentication is needed, use an
+   environment variable outside tracked files. Send only explicit search
+   filters, never the CV, profile or application history.
+2. Read at most the agreed number of results across pages. Stop on a rate
+   limit, a repeated cursor or the end of the feed. Map each result locally
+   to `company`, `role`, `url` and `platform`. Keep the original application
+   URL where available. Skip incomplete records.
+3. Check the current user's pipeline locally, including every status.
+
+   ```sh
+   node scripts/db.js "SELECT company, role, url FROM applications WHERE user_id = <user_id>"
+   ```
+
+4. Put those rows **first** in a JSON array, then append the new records
+   marked with `"discovered": true`. Pipe the array through the existing
+   matcher from the repository root.
+
+   ```sh
+   node .agents/skills/job-matching/scripts/dedupe.mjs
+   ```
+
+   The first company and role match wins, even across platforms. Only show
+   entries from `kept` marked `discovered`. Keep the combined input and
+   matcher output local. A result is a lead, so leave `applications`
+   unchanged until the normal application workflow runs.
