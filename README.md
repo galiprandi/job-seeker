@@ -143,6 +143,14 @@ After onboarding, try:
 
 `PLATFORMS.md` is a catalog of 35 platforms in 5 categories (general, tech, AI, executive, latam), community-maintained. The agent consults it to decide where to search based on your profile. You don't choose platforms, the agent deduces them. See the [platforms reference](https://galiprandi.github.io/job-seeker/reference/platforms) in the docs.
 
+To preview US openings without applying, run
+`node scripts/us-feed.mjs <user-id> "data engineer" 5` with a local user ID.
+It searches up to 500 jobs in the free daily feed from The [Jobs API](https://thejobsapi.com/).
+Only the page size and cursor go to the feed. Title matching and duplicate checks
+against the user's applications run locally. The command prints up to five leads
+in this example and needs no API key. It leaves the application pipeline unchanged.
+
+
 ## Stack
 
 - **Browser:** `agent-browser` (resolved by the wrapper, no install required). Persistent `.browser-profile`, `headed` per `agent-browser.json`
